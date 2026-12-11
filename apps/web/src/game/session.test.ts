@@ -1,8 +1,15 @@
 import { expect, test } from "bun:test";
-import { normalizeChart, parseJsonChart } from "@gh/charts";
-import type { EngineEvent } from "@gh/engine";
+import { chartId, normalizeChart, parseJsonChart } from "@gh/charts";
+import { ENGINE_VERSION, type EngineEvent } from "@gh/engine";
 import type { Highway, HighwayFrame } from "@gh/highway";
+import {
+  PROTOCOL_VERSION,
+  type RoomState,
+  type ServerMessage,
+} from "@gh/protocol";
 import type { AudioSource, AudioState } from "../audio/source.ts";
+import { NetClient } from "../net/client.ts";
+import { bindMultiplayerGame } from "../net/match.ts";
 import {
   type FrameScheduler,
   type GameResult,
@@ -345,4 +352,107 @@ test("checkpoint drains pending countdown presses and releases held lanes", () =
     { kind: "up", lane: 0, t: -100 },
   ]);
   game.destroy();
+});
+
+test("late multiplayer results, lobby and resume leave a subsequent Solo session running", async () => {
+  const { audio, frames, game } = testSession();
+  const wire = new EventTarget();
+  const socket = Object.assign(wire, {
+    readyState: 1,
+    bufferedAmount: 0,
+    send() {},
+    close() {},
+  });
+  const client = new NetClient({
+    name: "Lia",
+    url: "ws://localhost/ws",
+    openSocket: () => socket as unknown as WebSocket,
+  });
+  const version = { protocolVersion: PROTOCOL_VERSION } as const;
+  const deliver = (message: ServerMessage) =>
+    wire.dispatchEvent(
+      new MessageEvent("message", { data: JSON.stringify(message) }),
+    );
+  const match = {
+    song: {
+      id: "custom",
+      title: "Teste",
+      artist: "",
+      videoId: "abcdefghijk",
+      offsetMs: 0,
+      custom: true,
+    },
+    chartId: await chartId(CHART),
+    chart: CHART,
+    rules: { difficulty: "expert" as const },
+    engineVersion: ENGINE_VERSION,
+  };
+  const room = {
+    code: "ABCD",
+    hostId: "1",
+    state: "playing",
+    difficulty: "expert",
+    song: match.song,
+    players: [
+      {
+        id: "1",
+        name: "Lia",
+        presence: { kind: "connected" },
+        ready: true,
+        loaded: true,
+        finished: false,
+      },
+    ],
+  } satisfies RoomState;
+  const { promise: loaded, resolve: onLoaded } = Promise.withResolvers<void>();
+  const release = bindMultiplayerGame({
+    client,
+    game,
+    async loadAudio() {
+      onLoaded();
+    },
+  });
+  try {
+    const connected = client.connect();
+    wire.dispatchEvent(new Event("open"));
+    deliver({
+      ...version,
+      type: "welcome",
+      id: "1",
+      token: "session",
+      engineVersion: ENGINE_VERSION,
+    });
+    await connected;
+    deliver({ ...version, type: "room", room });
+    deliver({ ...version, type: "load", ...match });
+    deliver({ ...version, type: "go", startAt: 3500 });
+    await loaded;
+    await Promise.resolve();
+    expect(game.phase).toBe("loading");
+    game.finish();
+    expect(game.phase).toBe("ended");
+    game.start({ mode: "play", chart: CHART });
+    audio.audioState = "playing";
+    frames.step(500);
+    expect(game.phase).toBe("countdown");
+    deliver({ ...version, type: "results", players: [] });
+    deliver({ ...version, type: "room", room: { ...room, state: "lobby" } });
+    deliver({
+      ...version,
+      type: "resume",
+      room,
+      match,
+      startAt: 3500,
+      lastAckSeq: null,
+      inputCount: 0,
+    });
+    await Bun.sleep(20);
+    expect(game.phase).toBe("countdown");
+    frames.step(1000);
+    expect(game.phase).toBe("countdown");
+  } finally {
+    release();
+    client.close();
+    game.destroy();
+  }
 });

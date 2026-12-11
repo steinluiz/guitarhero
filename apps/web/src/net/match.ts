@@ -62,6 +62,11 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
     pending: readonly Input[];
   } | null = null;
   let localResult: GameResult | null = null;
+  let relinquished: {
+    chartId: string | null;
+    roomCode: string | undefined;
+    startAt: number | null;
+  } | null = null;
   let started = false;
 
   function reset(): void {
@@ -127,6 +132,14 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
         videoId: match.song.videoId,
         onEnd(result) {
           localResult = result;
+          relinquished = {
+            chartId: chartKey,
+            roomCode: room?.code,
+            startAt: go,
+          };
+          started = false;
+          matchLoad = null;
+          resume = null;
           client.finish(result.quit, result.quitAt ?? undefined);
           binding.onEnd?.(result);
         },
@@ -184,9 +197,15 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
     client.on("room", (message) => {
       room = message.room;
       if (room.state === "lobby") reset();
+      else if (
+        started &&
+        room.players.some(({ id, finished }) => id === client.id && finished)
+      )
+        reset();
     }),
     client.on("load", (match) => {
       reset();
+      relinquished = null;
       begin(match);
     }),
     client.on("go", (message) => {
@@ -209,6 +228,12 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
         if (game.phase !== "ended") reset();
         return;
       }
+      if (
+        relinquished?.chartId === message.match.chartId &&
+        relinquished.roomCode === message.room.code &&
+        relinquished.startAt === message.startAt
+      )
+        return;
       if (!sameMatch) reset();
       resume = { message, pending: client.pendingInputs() };
       go = message.startAt;
@@ -219,6 +244,7 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
     client.on("scores", scores),
     client.on("inputsRejected", (message) => {
       if (message.retryAfterMs !== null || !started) return;
+      relinquished = { chartId: chartKey, roomCode: room?.code, startAt: go };
       reset();
       binding.onError?.(message.message);
     }),
