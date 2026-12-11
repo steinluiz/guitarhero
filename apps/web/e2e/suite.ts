@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
-import { parseMidiFile } from "@gh/charts";
+import { DIFFICULTIES, parseChartFile, parseMidiFile } from "@gh/charts";
 import type { Browser, Page } from "playwright";
 import { SONGS } from "../../song-catalog.ts";
 import { ui } from "../src/i18n/pt-BR.ts";
@@ -302,9 +302,23 @@ export async function runSuite(browser: Browser, base: string) {
         buffer: Buffer.from(file),
       });
       await page.locator('#sources [data-source="imported"].active').waitFor();
-      assert.match(
-        (await page.locator("#status").textContent()) ?? "",
-        /Importado:/,
+      const parsed =
+        extension === "chart"
+          ? parseChartFile(new TextDecoder().decode(file))
+          : parseMidiFile(file);
+      const available = DIFFICULTIES.filter(({ id }) => parsed.charts[id]);
+      assert.equal(
+        await page.locator("#status").textContent(),
+        ui.imported(available.map(({ label }) => label)),
+      );
+      const selected = await page
+        .locator("#difficulties .active")
+        .getAttribute("data-diff");
+      const count = available.find(({ id }) => id === selected);
+      assert(count);
+      assert.equal(
+        await page.locator("#sourceHint").textContent(),
+        `${ui.from.imported} · ${ui.notes(parsed.charts[count.id]?.notes.length ?? 0)}`,
       );
     }
     await done(page);
@@ -321,6 +335,18 @@ export async function runSuite(browser: Browser, base: string) {
     for (const page of [host, guest]) {
       await page.context().addInitScript(
         ({ notes, codes }) => {
+          const fill = CanvasRenderingContext2D.prototype.fillText;
+          CanvasRenderingContext2D.prototype.fillText = function (
+            text,
+            ...args
+          ) {
+            if (
+              /^[0-9.]+$/.test(text) &&
+              Number(text.replaceAll(".", "")) >= 50
+            )
+              document.documentElement.dataset.rasterizedScore = text;
+            return fill.call(this, text, ...args);
+          };
           let origin = 0,
             next = notes.length;
           window.addEventListener("gh:fake-play", (event) => {
@@ -496,6 +522,11 @@ export async function runSuite(browser: Browser, base: string) {
         }),
       );
       assert.equal(official.get(name), local);
+      assert.equal(
+        await page.locator("html").getAttribute("data-rasterized-score"),
+        null,
+        "Score changes must reuse the numeric atlas",
+      );
       assert.equal(await page.locator(".ranking li").count(), 2);
       assert.equal(
         await page.locator(".ranking .you .score").textContent(),

@@ -1,10 +1,9 @@
 import { Container, Graphics, Sprite, Text, Texture } from "pixi.js";
 import type { Art } from "./art.ts";
-import { Counter, HUD_FONT } from "./counter.ts";
+import { Counter, HUD_FONT, numericAtlas } from "./counter.ts";
 import { itemAt, lowerBound, POWER, type Projection } from "./layout.ts";
 import type { HighwayFrame } from "./types.ts";
 
-const fmt = new Intl.NumberFormat("pt-BR");
 const percents = Array.from({ length: 101 }, (_, i) => `${i}%`);
 const multiples = ["", "1x", "2x", "3x", "4x", "", "6x", "", "8x"];
 const colors = [POWER, 0xe5e7eb, 0xfacc15, 0x22c55e, 0xa855f7];
@@ -114,15 +113,19 @@ export class Hud {
   private readonly progress = rect(this.play, 0, 0, 1, 3, 0xec4899);
   private readonly record = this.layer.addChild(new Container());
   private readonly count = this.record.addChild(
-    new Counter(18, "700", "GRAVANDO · ", " notas", false, false),
+    new Counter(18, "700", "GRAVANDO · ", " notas", false, "left"),
   );
   private readonly info = label(this.layer, "", 0, 0, 13);
+  private readonly boardAtlas = numericAtlas(13, "600");
   private readonly board = Array.from({ length: 8 }, (_, i) => {
     const row = this.layer.addChild(new Container());
     const name = label(row, "", 0, 75 + i * 42, 14, "600", 1);
-    const score = label(row, "", 0, 92 + i * 42, 13, "600", 1);
+    const score = row.addChild(
+      new Counter(13, "600", "", "", true, "right", this.boardAtlas),
+    );
+    score.y = 92 + i * 42;
     score.alpha = 0.5;
-    return { row, name, score, lastName: "", status: "", lastScore: -1 };
+    return { row, name, score, lastName: "", status: "" };
   });
   private readonly halo: Sprite;
   private readonly countdown;
@@ -134,6 +137,7 @@ export class Hud {
   private offset: number | null = null;
   private width = 1;
   constructor(art: Art) {
+    this.layer.once("destroyed", () => this.boardAtlas.destroy());
     this.combo.alpha = 0.55;
     this.score.position.set(95, 30);
     this.combo.position.set(95, 184);
@@ -277,10 +281,7 @@ export class Hud {
         row.name.style.fontWeight = weight;
       row.name.tint = entry.you ? 0xf9a8d4 : 0xffffff;
       row.name.alpha = entry.you ? 1 : 0.75;
-      if (row.lastScore !== entry.score) {
-        row.lastScore = entry.score;
-        row.score.text = fmt.format(Math.round(entry.score));
-      }
+      row.score.setValue(entry.score);
     }
     const ready =
       f.phase === "ready" ||
