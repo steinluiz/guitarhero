@@ -1,9 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import {
-  type AudioSource,
-  MissSounds,
-  YouTubeSource,
-} from "../audio/index.ts";
+import { type AudioSource, MissSounds, YouTubeSource } from "../audio/index.ts";
 import { GameSession } from "../game/index.ts";
 import { ui } from "../i18n/pt-BR.ts";
 import { getSettings } from "./library.ts";
@@ -55,11 +51,12 @@ export function Stage({
       }
       const { canvas } = highway;
       host.appendChild(canvas);
+      let audio: AudioSource<string> | undefined;
       try {
         const fake =
           import.meta.env.DEV &&
           new URLSearchParams(location.search).get("audio") === "fake";
-        const audio = fake
+        audio = fake
           ? new (await import("../dev/fake-audio.ts")).FakeAudioSource()
           : new YouTubeSource("yt");
         if (disposed) {
@@ -86,16 +83,19 @@ export function Stage({
           new URLSearchParams(location.search).has("dev") &&
           audio instanceof YouTubeSource
         ) {
+          const youtube = audio;
           void import("../dev/clock-harness.ts").then(
             ({ installClockHarness }) => {
               if (!disposed)
                 removeHarness = installClockHarness(
-                  () => audio.diagnosticPlayer,
+                  () => youtube.diagnosticPlayer,
                 );
             },
           );
         }
       } catch (error) {
+        missSounds?.destroy();
+        audio?.destroy();
         highway.destroy();
         throw error;
       }

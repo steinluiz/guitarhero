@@ -117,8 +117,7 @@ export class Effects {
       else if (e.type === "overstrum") {
         itemAt(this.lanes, e.lane).missAt = now;
         this.overstrumAt = now;
-      }
-      else if (e.type === "hit") {
+      } else if (e.type === "hit") {
         itemAt(this.lanes, e.lane).hitAt = now;
         const slot = itemAt(this.hits, this.pending++ % this.hits.length);
         slot.event = e;

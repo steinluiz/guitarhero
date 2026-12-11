@@ -9,52 +9,108 @@ const URLS = [miss1, miss2, miss3, miss4, miss5, miss6];
 
 /** Plays a random "fumbled note" sound on an empty press. */
 export class MissSounds {
-  private readonly context: AudioContext;
-  private readonly gain: GainNode;
+  private readonly context: AudioContext | null = null;
+  private readonly gain: GainNode | null = null;
   private buffers: AudioBuffer[] = [];
   private last = -1;
+  private destroyed = false;
+  private resuming = false;
   private readonly volume: () => number;
 
   /** `volume` returns 0..100, read on every play so it follows the slider. */
   constructor(volume: () => number) {
     this.volume = volume;
-    this.context = new AudioContext();
-    this.gain = this.context.createGain();
-    this.gain.connect(this.context.destination);
+    if (typeof AudioContext === "undefined") return;
+    try {
+      const context = new AudioContext();
+      const gain = context.createGain();
+      gain.connect(context.destination);
+      this.context = context;
+      this.gain = gain;
+    } catch {
+      return;
+    }
     void Promise.all(URLS.map((url) => this.decode(url))).then((buffers) => {
+      if (this.destroyed) return;
       this.buffers = buffers.filter((b): b is AudioBuffer => b !== null);
     });
   }
 
   private async decode(url: string): Promise<AudioBuffer | null> {
+    if (this.destroyed || !this.context) return null;
     try {
       const response = await fetch(url);
-      if (!response.ok) return null;
+      if (!response.ok || this.destroyed) return null;
       return await this.context.decodeAudioData(await response.arrayBuffer());
     } catch {
       return null;
     }
   }
 
-  play(): void {
+  private startBuffer(): void {
+    const context = this.context;
+    const gain = this.gain;
     const count = this.buffers.length;
     const volume = this.volume();
-    if (count === 0 || volume <= 0) return;
+    if (
+      this.destroyed ||
+      !context ||
+      !gain ||
+      context.state !== "running" ||
+      count === 0 ||
+      !Number.isFinite(volume) ||
+      volume <= 0
+    )
+      return;
     // Never repeat the previous sound back to back.
     let index = Math.floor(Math.random() * count);
     if (count > 1 && index === this.last)
       index = (index + 1 + Math.floor(Math.random() * (count - 1))) % count;
     this.last = index;
-    if (this.context.state !== "running") void this.context.resume();
-    this.gain.gain.value = volume / 100;
-    const source = this.context.createBufferSource();
-    source.buffer = this.buffers[index] ?? null;
-    source.connect(this.gain);
+    const buffer = this.buffers[index];
+    if (!buffer) return;
+    gain.gain.value = Math.min(1, volume / 100);
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(gain);
     source.onended = () => source.disconnect();
     source.start();
   }
 
+  play(): void {
+    const context = this.context;
+    const volume = this.volume();
+    if (
+      this.destroyed ||
+      !context ||
+      !this.gain ||
+      context.state === "closed" ||
+      this.buffers.length === 0 ||
+      !Number.isFinite(volume) ||
+      volume <= 0
+    )
+      return;
+    if (this.resuming) return;
+    if (context.state === "running") {
+      this.startBuffer();
+      return;
+    }
+    this.resuming = true;
+    void context.resume().then(
+      () => {
+        this.resuming = false;
+        this.startBuffer();
+      },
+      () => {
+        this.resuming = false;
+      },
+    );
+  }
+
   destroy(): void {
-    void this.context.close();
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.buffers = [];
+    void this.context?.close().catch(() => {});
   }
 }
