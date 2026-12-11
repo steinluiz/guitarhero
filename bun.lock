@@ -18,6 +18,11 @@
     "apps/server": {
       "name": "@gh/server",
       "version": "0.0.0",
+      "dependencies": {
+        "@gh/charts": "workspace:*",
+        "@gh/engine": "workspace:*",
+        "@gh/protocol": "workspace:*",
+      },
     },
     "apps/web": {
       "name": "@gh/web",
