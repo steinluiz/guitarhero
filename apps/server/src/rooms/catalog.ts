@@ -63,21 +63,21 @@ export async function loadCatalog(
 
 export async function prepareCustomSong(
   upload: CustomChartUpload,
-): Promise<RoomSong | undefined> {
+): Promise<RoomSong> {
   const { charts, ...metadata } = upload;
-  const prepared = await prepareCharts(charts);
-  // A selected chart travels in its own load frame with match metadata added.
-  const encoder = new TextEncoder();
-  if (
-    Object.values(prepared).some(
-      ({ chart }) =>
-        encoder.encode(JSON.stringify(chart)).byteLength >
-        MAX_MESSAGE_BYTES - 1024,
-    )
-  )
-    return undefined;
   return {
     song: { ...metadata, id: "custom", custom: true },
-    charts: prepared,
+    charts: await prepareCharts(charts),
   };
+}
+
+export function customChartBytes({ charts }: CustomChartUpload): number | null {
+  let total = 0;
+  for (const chart of Object.values(charts)) {
+    const bytes = Buffer.byteLength(JSON.stringify(chart));
+    // Leave room for metadata in the load frame.
+    if (bytes > MAX_MESSAGE_BYTES - 1024) return null;
+    total += bytes;
+  }
+  return total;
 }

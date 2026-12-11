@@ -8,6 +8,7 @@ import {
   type ServerMessage,
 } from "@gh/protocol";
 import { reloadPage } from "../../../pt-BR.ts";
+import { SONGS } from "../../../song-catalog.ts";
 import { NetClient, type NetEvents } from "../../../web/src/net/client.ts";
 import { startServer } from "./server.ts";
 
@@ -246,6 +247,112 @@ test("drops invalid messages and rejects incompatible protocol or engine version
       socket.close();
     }
   } finally {
+    await stop();
+  }
+});
+
+test("server caps sessions, rooms and the retained chart budget across connections", async () => {
+  const chart = normalizeChart({ notes: [{ t: 100, lane: 0, len: 0 }] });
+  const { server, stop } = await startServer({
+    port: 0,
+    hostname: "127.0.0.1",
+    limits: {
+      maxSessions: 3,
+      maxRooms: 2,
+      maxCustomChartBytes: Buffer.byteLength(JSON.stringify(chart)),
+    },
+  });
+  const url = new URL("/ws", server.url);
+  url.protocol = "ws:";
+  const clients = ["Lia", "Rui", "Ali", "Bia"].map(
+    (name) => new NetClient({ url: url.href, name }),
+  );
+  const [host, guest, third, overflow] = clients;
+  if (!host || !guest || !third || !overflow)
+    throw new Error("Missing clients");
+  try {
+    await Promise.all([host.connect(), guest.connect(), third.connect()]);
+    const busy = next(overflow, "error");
+    const connection = overflow.connect();
+    void connection.catch(() => {});
+    expect((await busy).message).toContain("ocupado");
+    await expect(connection).rejects.toThrow();
+
+    for (const client of [host, guest]) {
+      const created = next(client, "room");
+      client.send({ type: "create" });
+      await created;
+    }
+    const rooms = next(third, "error");
+    third.send({ type: "create" });
+    expect((await rooms).message).toContain("limite de salas");
+
+    const upload = {
+      title: "Teste",
+      artist: "",
+      videoId: "abcdefghijk",
+      offsetMs: 0,
+      charts: { medium: chart },
+    };
+    const selected = next(
+      host,
+      "room",
+      ({ room }) => room.song?.custom === true,
+    );
+    host.send({ type: "setSong", chart: upload });
+    await selected;
+    const charts = next(guest, "error");
+    guest.send({ type: "setSong", chart: upload });
+    expect((await charts).message).toContain("limite de charts");
+    const catalog = SONGS[0];
+    if (!catalog) throw new Error("Missing catalog");
+    const replaced = next(
+      host,
+      "room",
+      ({ room }) => room.song?.custom === false,
+    );
+    host.send({ type: "setSong", catalogId: catalog.id });
+    await replaced;
+    const released = next(
+      guest,
+      "room",
+      ({ room }) => room.song?.custom === true,
+    );
+    guest.send({ type: "setSong", chart: upload });
+    await released;
+  } finally {
+    for (const client of clients) client.close();
+    await stop();
+  }
+});
+
+test("server rejects oversized queued socket work before decoding", async () => {
+  const { server, stop } = await startServer({
+    port: 0,
+    hostname: "127.0.0.1",
+    limits: { maxQueuedBytes: 512 },
+  });
+  const url = new URL("/ws", server.url);
+  url.protocol = "ws:";
+  const socket = new WebSocket(url);
+  try {
+    const received = new Promise<ServerMessage | null>((resolve) => {
+      socket.addEventListener(
+        "message",
+        ({ data }) => resolve(decodeServerMessage(String(data))),
+        { once: true },
+      );
+    });
+    await new Promise<void>((resolve) =>
+      socket.addEventListener("open", () => resolve(), { once: true }),
+    );
+    socket.send(" ".repeat(513));
+    expect(await received).toMatchObject({
+      type: "error",
+      message: expect.stringContaining("mensagens demais"),
+    });
+  } finally {
+    socket.close();
     await stop();
   }
 });
