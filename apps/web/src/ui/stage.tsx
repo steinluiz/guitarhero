@@ -1,7 +1,13 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { type AudioSource, MissSounds, YouTubeSource } from "../audio/index.ts";
+import {
+  type AudioSource,
+  MissSounds,
+  Thunder,
+  YouTubeSource,
+} from "../audio/index.ts";
 import { GameSession } from "../game/index.ts";
 import { ui } from "../i18n/pt-BR.ts";
+import { HIT_SHAKE_SCALE } from "../storage/index.ts";
 import { getSettings } from "./library.ts";
 
 export interface Runtime {
@@ -28,6 +34,7 @@ export function Stage({
     let runtime: Runtime | undefined;
     let removeHarness: (() => void) | undefined;
     let missSounds: MissSounds | undefined;
+    let thunder: Thunder | undefined;
     async function initialize(host: HTMLDivElement) {
       const { createHighway, HighwayUnsupportedError } = await import(
         "@gh/highway"
@@ -35,15 +42,17 @@ export function Stage({
       if (disposed) return;
       const template = document.createElement("canvas");
       template.id = "highway";
-      const highway = await createHighway({ canvas: template }).catch(
-        (error: unknown) => {
-          if (error instanceof HighwayUnsupportedError) {
-            if (!disposed) onError(error.message);
-            return null;
-          }
-          throw error;
-        },
-      );
+      const highway = await createHighway({
+        canvas: template,
+        // Read every frame, so a change in the sidebar applies mid-song.
+        hitShake: () => HIT_SHAKE_SCALE[getSettings().hitShake] ?? 1,
+      }).catch((error: unknown) => {
+        if (error instanceof HighwayUnsupportedError) {
+          if (!disposed) onError(error.message);
+          return null;
+        }
+        throw error;
+      });
       if (!highway) return;
       if (disposed) {
         highway.destroy();
@@ -64,11 +73,14 @@ export function Stage({
           highway.destroy();
           return;
         }
-        const sounds = new MissSounds(() => {
+        const sfxVolume = () => {
           const { volume, muted } = getSettings();
           return muted ? 0 : volume;
-        });
+        };
+        const sounds = new MissSounds(sfxVolume);
         missSounds = sounds;
+        const clap = new Thunder(sfxVolume);
+        thunder = clap;
         runtime = {
           audio,
           game: new GameSession({
@@ -76,6 +88,7 @@ export function Stage({
             highway,
             canvas,
             onOverstrum: () => sounds.play(),
+            onPhraseComplete: () => clap.play(),
           }),
         };
         onReady(runtime);
@@ -95,6 +108,7 @@ export function Stage({
         }
       } catch (error) {
         missSounds?.destroy();
+        thunder?.destroy();
         audio?.destroy();
         highway.destroy();
         throw error;
@@ -110,6 +124,7 @@ export function Stage({
       removeHarness?.();
       runtime?.game.destroy();
       missSounds?.destroy();
+      thunder?.destroy();
       host.replaceChildren();
     };
   }, [onReady, onError]);

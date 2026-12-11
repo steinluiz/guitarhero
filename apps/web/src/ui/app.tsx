@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { GameResult } from "../game/index.ts";
 import { errorText, invalidVideo, ui } from "../i18n/pt-BR.ts";
+import { SONGS } from "../../../song-catalog.ts";
 import { isOffsetAdjustable, offsetsFor } from "../storage/index.ts";
 import { Calibration } from "./calibration.tsx";
 import {
@@ -130,7 +131,7 @@ export function App() {
         videoId: song.videoId,
         adjustableOffset: adjustable,
         offsets: offsetsFor(settings, song, adjustable),
-        lookaheadMs: settings.speed * 1000,
+        videoRate: SONGS.find(({ id }) => id === song.id)?.videoRate ?? 1,
         onOffsetChange: (value) => changeOffset(song.id, value),
         onEnd: (r) => {
           if (r.mode === "record" && r.recorded.length && song.videoId) {
@@ -180,8 +181,7 @@ export function App() {
           <div className="overlay" id={screen}>
             <div className="panel menu">
               <div className="brand">
-                <b>Palco</b>
-                <span>Rock ao vivo</span>
+                <b>Guitar Online</b>
               </div>
               <div className="tabs">
                 <button

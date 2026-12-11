@@ -44,6 +44,8 @@ export class SongClock {
   private previousSamplePerf = 0;
   private previousRender = -Infinity;
   private countInDuration: number | null = null;
+  /** Video ms per chart ms, for uploads that run slightly fast or slow. */
+  private videoRate = 1;
 
   constructor({
     filterHalfLifeMs = CLOCK_FILTER_HALF_LIFE_MS,
@@ -61,6 +63,12 @@ export class SongClock {
 
   configureOffsets(offsets: Partial<ReplayOffsets>): void {
     this.offsets = { ...this.offsets, ...offsets };
+    this.previousRender = -Infinity;
+  }
+
+  /** A positive, finite rate; anything else plays the chart unscaled. */
+  setVideoRate(rate: number): void {
+    this.videoRate = Number.isFinite(rate) && rate > 0 ? rate : 1;
     this.previousRender = -Infinity;
   }
 
@@ -153,7 +161,10 @@ export class SongClock {
   }
 
   songTime(perf: number): number {
-    return this.map(perf) - this.offsets.chart - this.offsets.audio;
+    return (
+      (this.map(perf) - this.offsets.chart - this.offsets.audio) /
+      this.videoRate
+    );
   }
 
   inputTime(perf: number): number {

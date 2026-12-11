@@ -1,6 +1,6 @@
 import { DIFFICULTIES, exportJsonChart } from "@gh/charts";
 import type { Difficulty } from "@gh/engine";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { SONGS } from "../../../song-catalog.ts";
 import { errorText, invalidVideo, ui } from "../i18n/pt-BR.ts";
 import {
@@ -15,6 +15,7 @@ import {
   readChart,
   updateSettings,
 } from "./library.ts";
+import { SongPicker } from "./song-picker.tsx";
 
 export function SongLabel({
   song,
@@ -37,31 +38,108 @@ export function SongLabel({
     </>
   );
 }
-export function Difficulties({
+/** A song's meta line: artist, album and year, as far as they are known. */
+function songMeta(song: SongHeaderProps["song"]) {
+  const catalog = song && SONGS.find((s) => s.id === song.id);
+  return [
+    song?.artist,
+    song?.album ?? catalog?.album,
+    song?.year ?? catalog?.year,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+interface SongHeaderProps {
+  song: {
+    id: string;
+    title: string;
+    artist?: string | undefined;
+    album?: string | undefined;
+    year?: number | undefined;
+    cover?: string | undefined;
+  } | null;
+  /** Opens the song picker; without it the header is read-only. */
+  open?: (() => void) | undefined;
+  /** Shown instead of a title when no song is chosen yet. */
+  empty?: string;
+}
+
+/** The chosen song, big: a button that opens the picker when allowed. */
+export function SongHeader({ song, open, empty = "" }: SongHeaderProps) {
+  const content = (
+    <>
+      <div id="cover" className="cover">
+        {song?.cover ? <img alt="" src={song.cover} /> : "♪"}
+      </div>
+      <div>
+        <h1>{song?.title ?? empty}</h1>
+        {song && <p className="muted">{songMeta(song)}</p>}
+      </div>
+    </>
+  );
+  return open ? (
+    <button
+      type="button"
+      id="songButton"
+      className="song songbutton"
+      aria-haspopup="dialog"
+      title={ui.chooseSong}
+      onClick={open}
+    >
+      {content}
+      {/* Two opposing arrows: a quiet hint that the song can be swapped. */}
+      <svg
+        className="songbutton-icon"
+        viewBox="0 0 24 24"
+        width="18"
+        height="18"
+        aria-hidden="true"
+      >
+        <path
+          d="M7 7h11l-3-3M17 17H6l3 3"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </button>
+  ) : (
+    <div id="songButton" className="song songbutton readonly">
+      {content}
+    </div>
+  );
+}
+
+export function DifficultySelect({
+  id,
   value,
   choose,
-  id,
 }: {
-  value: Difficulty;
-  choose?: (diff: Difficulty) => void;
   id: string;
+  value: Difficulty;
+  /** Without it the select is disabled. */
+  choose?: ((diff: Difficulty) => void) | undefined;
 }) {
   return (
-    <div id={id} className="segmented">
-      {DIFFICULTIES.map((d) => (
-        <button
-          type="button"
-          key={d.id}
-          data-diff={d.id}
-          aria-pressed={value === d.id}
-          className={value === d.id ? "active" : ""}
-          disabled={!choose}
-          onClick={() => choose?.(d.id)}
-        >
-          {d.label}
-        </button>
-      ))}
-    </div>
+    <label className="field difficulty">
+      <span>{ui.difficulty}</span>
+      <select
+        id={id}
+        className="select"
+        value={value}
+        disabled={!choose}
+        onChange={(e) => choose?.(e.currentTarget.value as Difficulty)}
+      >
+        {DIFFICULTIES.map((d) => (
+          <option key={d.id} value={d.id}>
+            {d.label}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -93,6 +171,9 @@ export function Menu({
   const adjustable = isOffsetAdjustable(song.id, location.search);
   const offset = offsetsFor(s, song, adjustable).chart;
   const fileInput = useRef<HTMLInputElement>(null);
+  const [picking, setPicking] = useState(false);
+  // Catalog songs only play their official chart; authoring is for custom.
+  const custom = song.id === "custom";
   async function importChart(file: File) {
     try {
       const parsed = await readChart(file);
@@ -144,175 +225,139 @@ export function Menu({
             ? ui.customHint
             : ui.noChart;
   return (
-    <>
-      <nav className="songlist">
-        <h2>{ui.songs}</h2>
-        <ul id="songList">
-          {[
-            ...SONGS,
-            { id: "custom", title: ui.custom, artist: ui.youtube },
-          ].map((item) => (
-            <li key={item.id}>
-              <button
-                type="button"
-                data-song={item.id}
-                className={song.id === item.id ? "active" : ""}
-                onClick={() => {
-                  if (item.id !== song.id) {
-                    updateSettings({ songId: item.id, source: "official" });
-                    setStatus({ message: "" });
-                  }
-                }}
-              >
-                <SongLabel song={item} symbol="+" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      <div className="details">
-        <div className="song">
-          <div id="cover" className="cover">
-            {song.cover ? <img alt="" src={song.cover} /> : "♪"}
-          </div>
-          <div>
-            <h1>{song.title}</h1>
-            <p className="muted">
-              {[song.artist, song.album, song.year].filter(Boolean).join(" · ")}
-            </p>
-          </div>
-        </div>
-        {song.id === "custom" && (
-          <label className="field">
-            {ui.youtube}
-            <input
-              id="videoUrl"
-              type="text"
-              spellCheck={false}
-              placeholder="https://www.youtube.com/watch?v=…"
-              value={s.customUrl}
-              onBlur={() => {
-                if (!song.videoId)
-                  setStatus({ message: invalidVideo, error: true });
-              }}
-              onChange={(e) => {
-                updateSettings({ customUrl: e.currentTarget.value });
-                setStatus({ message: "" });
-              }}
-            />
-          </label>
-        )}
-        <div className="field">
-          <span>{ui.difficulty}</span>
-          <Difficulties
-            id="difficulties"
-            value={s.difficulty}
-            choose={(difficulty) => updateSettings({ difficulty })}
+    <div className="details span centered">
+      <SongHeader song={song} open={() => setPicking(true)} />
+      <SongPicker
+        open={picking}
+        current={song.id}
+        close={() => setPicking(false)}
+        pick={(id) => {
+          if (id === song.id) return;
+          updateSettings({ songId: id, source: "official" });
+          setStatus({ message: "" });
+        }}
+      />
+      {song.id === "custom" && (
+        <label className="field">
+          {ui.youtube}
+          <input
+            id="videoUrl"
+            type="text"
+            spellCheck={false}
+            placeholder="https://www.youtube.com/watch?v=…"
+            value={s.customUrl}
+            onBlur={() => {
+              if (!song.videoId)
+                setStatus({ message: invalidVideo, error: true });
+            }}
+            onChange={(e) => {
+              updateSettings({ customUrl: e.currentTarget.value });
+              setStatus({ message: "" });
+            }}
           />
-        </div>
+        </label>
+      )}
+      <DifficultySelect
+        id="difficulties"
+        value={s.difficulty}
+        choose={(difficulty) => updateSettings({ difficulty })}
+      />
+      {custom ? (
         <div className="field">
           <span>{ui.chart}</span>
           <div id="sources" className="segmented">
-            {(["official", "recorded", "imported"] as const).map(
-              (id) =>
-                (id !== "official" || song.chart) && (
-                  <button
-                    type="button"
-                    data-source={id}
-                    key={id}
-                    className={id === source ? "active" : ""}
-                    disabled={!library.charts[id]}
-                    onClick={() => updateSettings({ source: id })}
-                  >
-                    {ui.sources[id]}
-                  </button>
-                ),
-            )}
+            {(["recorded", "imported"] as const).map((id) => (
+              <button
+                type="button"
+                data-source={id}
+                key={id}
+                className={id === source ? "active" : ""}
+                disabled={!library.charts[id]}
+                onClick={() => updateSettings({ source: id })}
+              >
+                {ui.sources[id]}
+              </button>
+            ))}
           </div>
           <p id="sourceHint" className="hint">
             {hint}
           </p>
         </div>
+      ) : (
+        // Catalog songs show no chart details, only a failure to load one.
+        loaded?.error && (
+          <p id="sourceHint" className="hint error">
+            {ui.chartError(loaded.error)}
+          </p>
+        )
+      )}
+      {adjustable && (
         <div className="row">
-          {adjustable && (
-            <label id="offsetField" className="field grow">
-              <span>
-                {ui.offset} <b>{offset} ms</b>
-              </span>
-              <input
-                id="offset"
-                type="range"
-                min="-5000"
-                max="15000"
-                step="10"
-                value={offset}
-                onChange={(e) =>
-                  changeOffset(song.id, e.currentTarget.valueAsNumber)
-                }
-              />
-            </label>
-          )}
-          <label className="field grow">
+          <label id="offsetField" className="field grow">
             <span>
-              {ui.speed} <b>{s.speed.toFixed(1)} s</b>
+              {ui.offset} <b>{offset} ms</b>
             </span>
             <input
-              id="speed"
+              id="offset"
               type="range"
-              min="0.5"
-              max="2.5"
-              step="0.1"
-              value={s.speed}
+              min="-5000"
+              max="15000"
+              step="10"
+              value={offset}
               onChange={(e) =>
-                updateSettings({ speed: e.currentTarget.valueAsNumber })
+                changeOffset(song.id, e.currentTarget.valueAsNumber)
               }
             />
           </label>
         </div>
-        <div className="actions">
-          <button
-            type="button"
-            className="primary"
-            id="play"
-            disabled={!ready || !song.videoId || !chart}
-            onClick={() => start("play")}
-          >
-            {ui.play}
-          </button>
-          <button
-            type="button"
-            id="record"
-            disabled={!ready || !song.videoId}
-            onClick={() => start("record")}
-          >
-            {ui.record}
-          </button>
-          <button type="button" onClick={() => fileInput.current?.click()}>
-            {ui.import}
-          </button>
-          <input
-            id="importFile"
-            ref={fileInput}
-            type="file"
-            accept=".mid,.midi,.chart,.json"
-            hidden
-            onChange={(e) => {
-              const file = e.currentTarget.files?.[0];
-              e.currentTarget.value = "";
-              if (file) void importChart(file);
-            }}
-          />
-          <button
-            type="button"
-            id="export"
-            disabled={!chart}
-            onClick={exportChart}
-          >
-            {ui.export}
-          </button>
-        </div>
-        <Hint id="status" status={status} />
+      )}
+      <div className="actions">
+        <button
+          type="button"
+          className="primary"
+          id="play"
+          disabled={!ready || !song.videoId || !chart}
+          onClick={() => start("play")}
+        >
+          {ui.play}
+        </button>
+        {custom && (
+          <>
+            <button
+              type="button"
+              id="record"
+              disabled={!ready || !song.videoId}
+              onClick={() => start("record")}
+            >
+              {ui.record}
+            </button>
+            <button type="button" onClick={() => fileInput.current?.click()}>
+              {ui.import}
+            </button>
+            <input
+              id="importFile"
+              ref={fileInput}
+              type="file"
+              accept=".mid,.midi,.chart,.json"
+              hidden
+              onChange={(e) => {
+                const file = e.currentTarget.files?.[0];
+                e.currentTarget.value = "";
+                if (file) void importChart(file);
+              }}
+            />
+            <button
+              type="button"
+              id="export"
+              disabled={!chart}
+              onClick={exportChart}
+            >
+              {ui.export}
+            </button>
+          </>
+        )}
       </div>
-    </>
+      <Hint id="status" status={status} />
+    </div>
   );
 }

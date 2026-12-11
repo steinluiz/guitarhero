@@ -60,6 +60,8 @@ export interface GameSessionOptions {
   readonly clock?: SongClock;
   /** Called once per frame that had at least one empty press. */
   readonly onOverstrum?: () => void;
+  /** Called once per frame in which a star phrase was completed. */
+  readonly onPhraseComplete?: () => void;
 }
 
 export interface MultiplayerGameHooks {
@@ -78,6 +80,8 @@ export interface StartGameOptions {
   readonly lookaheadMs?: number;
   readonly adjustableOffset?: boolean;
   readonly videoId?: string;
+  /** Video ms per chart ms; see the song catalog. Defaults to 1. */
+  readonly videoRate?: number;
   readonly onEnd?: (result: GameResult) => void;
   readonly onPause?: () => void;
   readonly onOffsetChange?: (offsetMs: number) => void;
@@ -134,6 +138,7 @@ export class GameSession {
   private readonly frames: FrameScheduler;
   private readonly pads: () => ArrayLike<Gamepad | null>;
   private readonly onOverstrum: (() => void) | undefined;
+  private readonly onPhraseComplete: (() => void) | undefined;
   private readonly keyboard: KeyboardAdapter;
   private readonly gamepad: GamepadAdapter;
   private readonly frameState: Mutable<HighwayFrame>;
@@ -181,6 +186,7 @@ export class GameSession {
       (() => globalThis.navigator?.getGamepads?.() ?? NO_GAMEPADS);
     this.clock = options.clock ?? new SongClock();
     this.onOverstrum = options.onOverstrum;
+    this.onPhraseComplete = options.onPhraseComplete;
     this.keyboard = new KeyboardAdapter(
       (perf) => this.clock.inputTime(perf),
       (input) => this.receive(input, 1),
@@ -261,6 +267,7 @@ export class GameSession {
       ...options.offsets,
     };
     this.clock.configureOffsets(this.offsets);
+    this.clock.setVideoRate(options.videoRate ?? 1);
     this.engine = new Engine(this.chart, {
       difficulty: options.difficulty ?? "expert",
       offsets: this.offsets,
@@ -704,6 +711,8 @@ export class GameSession {
     }
     this.highway.pushEvents(events, now);
     if (events.some((e) => e.type === "overstrum")) this.onOverstrum?.();
+    if (events.some((e) => e.type === "phraseComplete"))
+      this.onPhraseComplete?.();
   }
 
   private readonly frame = (timestamp: number): void => {

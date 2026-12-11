@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { type AudioSource, VolumeController } from "../audio/index.ts";
 import { ui } from "../i18n/pt-BR.ts";
-import type { Settings } from "../storage/index.ts";
+import { HIT_SHAKES, type HitShake, type Settings } from "../storage/index.ts";
 import { getSettings, updateSettings } from "./library.ts";
 
 export function Sidebar({
@@ -82,8 +82,26 @@ export function Sidebar({
         </ul>
       </div>
       <div className="card">
-        <h3>{ui.about}</h3>
-        <p className="muted">{ui.offsetHelp}</p>
+        <h3>{ui.settings}</h3>
+        <label className="field">
+          {ui.hitShake}
+          <select
+            id="hitShake"
+            className="select"
+            value={settings.hitShake}
+            onChange={(e) =>
+              updateSettings({
+                hitShake: e.currentTarget.value as HitShake,
+              })
+            }
+          >
+            {HIT_SHAKES.map((level) => (
+              <option key={level} value={level}>
+                {ui.hitShakes[level]}
+              </option>
+            ))}
+          </select>
+        </label>
         {calibrate && !settings.calibrated && (
           <p className="hint">{ui.calibrateFirst}</p>
         )}

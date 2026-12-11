@@ -1,4 +1,4 @@
-export { MissSounds } from "./miss-sounds.ts";
+export { MissSounds, Thunder } from "./miss-sounds.ts";
 export {
   type AudioSample,
   type AudioSource,
