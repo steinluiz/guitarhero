@@ -35,7 +35,16 @@ try {
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(songId => {
     if (window !== window.top || location.protocol !== 'http:') return;
-    localStorage.setItem('settings', JSON.stringify({ songId }));
+    const settings = songId.startsWith('video:') ? { songId: 'custom', customUrl: songId.slice(6) } : { songId };
+    localStorage.setItem('settings', JSON.stringify(settings));
+    window.iframeErrorCodes = [];
+    window.addEventListener('message', e => {
+      if (e.origin !== 'https://www.youtube.com' || typeof e.data !== 'string') return;
+      try {
+        const message = JSON.parse(e.data);
+        if (message.event === 'onError') window.iframeErrorCodes.push(message.info);
+      } catch { /* Other iframe messages can be plain text. */ }
+    });
     // Start and issue muted autoplay from page timers before any input gesture.
     let start;
     const poll = setInterval(() => {
@@ -48,11 +57,13 @@ try {
         window.autoplayActivation = navigator.userActivation?.isActive ?? null;
         window.ytClock.playMuted();
         clearInterval(poll);
+        console.debug('yt-clock: autoplay attempted');
       }
     }, 20);
   }, song);
+  const attempted = page.waitForEvent('console', { predicate: msg => msg.text() === 'yt-clock: autoplay attempted' });
   await page.goto(url + '/?dev', { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.autoplayActivation !== undefined);
+  await attempted;
   const ready = await page.evaluate(() => window.ytClock.ready);
   // Timer-initiated play, then an actual mouse click if audio time does not advance.
   const progressing = (timeout) => page.waitForFunction(() => {
@@ -67,10 +78,12 @@ try {
     retried = true;
     played = await progressing(5000);
   }
+  // Firefox RFP suppresses standalone modifier events. B is unbound in this game.
+  const key = rfp ? 'b' : 'Shift';
   for (let i = 0; i < 64; i++) {
-    await page.keyboard.down('Shift');
+    await page.keyboard.down(key);
     await new Promise(resolve => setTimeout(resolve, (7 * i) % 21 + 1));
-    await page.keyboard.up('Shift');
+    await page.keyboard.up(key);
   }
   if (played) {
     await page.waitForTimeout(12000);
@@ -86,7 +99,9 @@ try {
   for (const frame of page.frames().filter(f => /youtube\.com\/embed\//.test(f.url()))) {
     frameText.push((await frame.locator('body').innerText({ timeout: 2000 }).catch(() => '')).trim().slice(0, 500));
   }
-  const autoplayActivation = await page.evaluate(() => window.autoplayActivation);
+  const { autoplayActivation, iframeErrorCodes } = await page.evaluate(() => ({
+    autoplayActivation: window.autoplayActivation, iframeErrorCodes: window.iframeErrorCodes,
+  }));
   const status = await page.locator('#status').textContent();
   // Compact the ordered polling log to microseconds and run-length encode the getter tuple.
   const { samples, ...capture } = log;
@@ -103,7 +118,7 @@ try {
     }
   }
   const result = { engine, mode, version: browser.version(), song, ready, autoplayActivation, retried, played, status,
-    frameText, network, playerResponses: await Promise.all(playerResponses), errors, ...capture, wallDeltaUs, rafIndices, valueChanges };
+    frameText, iframeErrorCodes, network, playerResponses: await Promise.all(playerResponses), errors, ...capture, wallDeltaUs, rafIndices, valueChanges };
   await writeFile(`${directory}/yt-${engine}-${mode}.json`, JSON.stringify(result) + '\n');
   console.log(JSON.stringify({ engine, mode, song, ready, retried, played, status, frameText, rows: samples.length }));
 } finally {
