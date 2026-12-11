@@ -191,6 +191,8 @@ test("uses the legacy recording threshold and exports an importable chart with o
   key("keydown", "Digit1", 3101);
   key("keyup", "Digit1", 3351);
   key("keydown", "Digit2", 3401);
+  audio.sourceTime = 500;
+  frames.step(3501);
   key("keyup", "Digit2", 3652);
   audio.sourceTime = 700;
   frames.step(3701);
@@ -244,6 +246,103 @@ test("seeks after a late multiplayer warmup, restores the replay and quits with 
   key("keydown", "Escape", 3820);
   expect(game.phase).toBe("ended");
   expect(ended[0]?.quit).toBe(true);
-  expect(ended[0]?.stats.score).toBe(50);
+  expect(ended[0]?.quitAt).toBe(320);
+  expect(ended[0]?.stats.score).toBe(56);
+  game.destroy();
+});
+
+test("a stale PLAYING sample freezes judgment until the audio position changes", () => {
+  const { frames, audio, game, renders, key } = testSession();
+  game.start({
+    mode: "play",
+    chart: normalizeChart({
+      notes: [{ t: 850, lane: 0, len: 0 }],
+    }),
+  });
+  audio.audioState = "playing";
+  frames.step(0);
+  frames.step(3000);
+  audio.audioState = "playing";
+  frames.step(3001);
+  frames.step(3600);
+  expect(renders.at(-1)).toMatchObject({ waiting: true, songTimeMs: 500 });
+  key("keydown", "KeyA", 3600);
+  key("keyup", "KeyA", 3601);
+  frames.step(4000);
+  expect(renders.at(-1)).toMatchObject({ waiting: true, songTimeMs: 500 });
+  expect(game.stats.misses).toBe(0);
+  audio.sourceTime = 850;
+  frames.step(4100);
+  expect(renders.at(-1)).toMatchObject({ waiting: false, songTimeMs: 850 });
+  key("keydown", "KeyA", 4100);
+  frames.step(4101);
+  expect(game.stats.hits).toBe(1);
+  game.destroy();
+});
+
+test("blocked countdown playback retries and the canvas seeks to the shared start position", () => {
+  const { frames, audio, game, canvas } = testSession();
+  game.start({
+    mode: "play",
+    chart: CHART,
+    multiplayer: { onReady() {}, onInput() {} },
+  });
+  game.startAt(3500);
+  audio.audioState = "playing";
+  frames.step(600);
+  frames.step(3500);
+  expect(game.phase).toBe("starting");
+  frames.step(4500);
+  expect(audio.calls.slice(-2)).toEqual([1000, "play"]);
+  frames.step(4700);
+  canvas.dispatchEvent(new Event("click"));
+  expect(audio.calls.slice(-2)).toEqual([1200, "play"]);
+  audio.sourceTime = 1216;
+  audio.audioState = "playing";
+  frames.step(4716);
+  expect(game.phase).toBe("playing");
+  game.destroy();
+});
+
+test("negative calibration judges hits on the same timeline on frames and restore", () => {
+  const { frames, audio, game, key, events } = testSession();
+  game.start({
+    mode: "play",
+    chart: CHART,
+    offsets: { input: -150 },
+    multiplayer: { onReady() {}, onInput() {} },
+  });
+  game.startAt(3100);
+  audio.audioState = "playing";
+  frames.step(200);
+  key("keydown", "KeyA", 3045);
+  frames.step(3045);
+  expect(events).toContainEqual({ type: "hit", t: 95, noteIndex: 0, lane: 0 });
+  game.restore({
+    startAt: 3100,
+    ackedInputs: [{ kind: "down", t: 95, lane: 0 }],
+  });
+  expect(game.stats.hits).toBe(1);
+  game.destroy();
+});
+
+test("checkpoint drains pending countdown presses and releases held lanes", () => {
+  const { frames, audio, game, key } = testSession();
+  const inputs: unknown[] = [];
+  game.start({
+    mode: "play",
+    chart: CHART,
+    multiplayer: { onReady() {}, onInput: (input) => inputs.push(input) },
+  });
+  game.startAt(3100);
+  audio.audioState = "playing";
+  frames.step(200);
+  frames.step(3000);
+  key("keydown", "KeyA", 3000);
+  game.checkpointInputs();
+  expect(inputs).toEqual([
+    { kind: "down", lane: 0, t: -100 },
+    { kind: "up", lane: 0, t: -100 },
+  ]);
   game.destroy();
 });

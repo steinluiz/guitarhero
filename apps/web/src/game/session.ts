@@ -87,6 +87,7 @@ export interface GameResult {
   readonly stats: Stats;
   readonly recorded: readonly Note[];
   readonly quit: boolean;
+  readonly quitAt: number | null;
 }
 
 export interface GameSnapshot {
@@ -243,7 +244,7 @@ export class GameSession {
     this.recordStarts.fill(null);
     this.queued.length = 0;
     this.sentInputs.length = 0;
-    this.lastInputTime = -COUNTDOWN_MS - this.offsets.chart;
+    this.lastInputTime = -Infinity;
     this.engaged.fill(false);
     this.pendingStart = null;
     this.pendingRestore = null;
@@ -264,9 +265,16 @@ export class GameSession {
   }
 
   readonly retryLoading = (): void => {
-    if (this.phase !== "loading") return;
-    this.lastPlayAttempt = this.frames.now();
-    this.audio.setMuted(true);
+    const now = this.frames.now();
+    if (this.phase === "loading") this.audio.setMuted(true);
+    else if (this.phase === "starting") {
+      const position =
+        this.pendingStart === null
+          ? this.clock.map(now)
+          : now - this.pendingStart;
+      this.audio.seek(Math.max(0, position));
+    } else return;
+    this.lastPlayAttempt = now;
     this.audio.play();
   };
 
@@ -321,14 +329,11 @@ export class GameSession {
       ...(options.pendingInputs ?? []),
       ...newInputs,
     ];
-    const through = Math.min(
-      this.engine.endTime,
-      this.clock.songTime(now) - Math.max(0, this.offsets.input),
-    );
+    const through = Math.min(this.engine.endTime, this.clock.inputTime(now));
     this.engine.processUpTo(through, inputs);
     this.sentInputs.length = 0;
     for (const input of inputs) this.sentInputs.push(input);
-    this.lastInputTime = inputs.at(-1)?.t ?? -COUNTDOWN_MS - this.offsets.chart;
+    this.lastInputTime = inputs.at(-1)?.t ?? -Infinity;
     for (const lane of LANES)
       this.engaged[lane] = this.engine.heldLanes[lane] ?? false;
     if (preStart) {
@@ -337,13 +342,20 @@ export class GameSession {
     } else {
       this.phaseValue = "starting";
       this.waiting = true;
+      this.lastPlayAttempt = now;
       this.audio.play();
     }
   }
 
   /** Preserve inputs delivered since the last frame before the document goes away. */
   checkpointInputs(): void {
-    if (!this.settings.multiplayer || this.phase !== "playing") return;
+    if (
+      !this.settings.multiplayer ||
+      this.phase === "idle" ||
+      this.phase === "ended"
+    )
+      return;
+    this.drainInputs();
     this.releaseHeld(this.frames.now());
     this.drainInputs();
   }
@@ -360,7 +372,10 @@ export class GameSession {
     this.phaseBeforePause = this.phase;
     this.releaseHeld(now);
     this.drainInputs();
-    this.updateEngine(this.clock.inputTime(now), now);
+    this.updateEngine(
+      Math.min(this.clock.inputTime(now), this.engine.endTime),
+      now,
+    );
     this.clock.pause(now);
     this.waiting = true;
     this.audio.pause();
@@ -421,6 +436,7 @@ export class GameSession {
     if (this.phase === "idle" || this.phase === "ended") return;
     const now = this.frames.now();
     this.drainInputs();
+    let quitAt: number | null = null;
     if (this.settings.mode === "record") {
       for (const lane of LANES) this.finishNote(lane, null);
       this.recorded.sort((a, b) => a.t - b.t || a.lane - b.lane);
@@ -428,19 +444,23 @@ export class GameSession {
       const current = this.clock.songTime(now);
       // A multiplayer natural finish uses the same canonical cutoff as the server.
       const through = quit
-        ? this.lastInputTime
+        ? Math.max(
+            this.engine.time,
+            this.lastInputTime,
+            Math.min(this.clock.inputTime(now), this.engine.endTime),
+          )
         : this.settings.multiplayer
           ? this.engine.endTime
           : Math.min(current, this.engine.endTime);
-      if (quit && through < this.engine.time)
-        this.engine.processUpTo(through, this.sentInputs);
-      else this.updateEngine(Math.max(this.engine.time, through), now);
+      if (quit) quitAt = through;
+      this.updateEngine(Math.max(this.engine.time, through), now);
     }
     const result = {
       mode: this.settings.mode,
       stats: this.engine.stats,
       recorded: this.recorded,
       quit,
+      quitAt,
     };
     this.stop();
     this.phaseValue = "ended";
@@ -448,7 +468,7 @@ export class GameSession {
   }
 
   private readonly sentInputs: Input[] = [];
-  private lastInputTime = 0;
+  private lastInputTime = -Infinity;
 
   private receive(input: Input, device: number): void {
     if (
@@ -470,7 +490,7 @@ export class GameSession {
       if (input.kind === "down" && !this.waiting) this.queued.push(input);
       if (input.kind === "up") this.queued.push(input);
     } else if (
-      !this.waiting ||
+      (!this.waiting && !this.clock.stalled(this.frames.now())) ||
       (input.kind === "up" && this.engaged[input.lane])
     ) {
       this.queued.push(input);
@@ -489,7 +509,8 @@ export class GameSession {
   private releaseHeld(now: number): void {
     const t = this.clock.inputTime(now);
     for (const lane of LANES) {
-      if (this.held[lane]) this.queued.push({ kind: "up", lane, t });
+      if (this.held[lane] || this.engaged[lane])
+        this.queued.push({ kind: "up", lane, t });
     }
     this.clearHeld();
   }
@@ -600,6 +621,7 @@ export class GameSession {
       const late = now - this.countdownEnd;
       if (this.settings.multiplayer && late > LATE_START_MS)
         this.audio.seek(late);
+      this.lastPlayAttempt = now;
       this.audio.play();
     } else if (this.phase === "starting" || this.phase === "playing") {
       if (audioState === "ended") {
@@ -610,18 +632,24 @@ export class GameSession {
       if (sample) {
         this.clock.sample(sample);
         this.phaseValue = "playing";
-        this.waiting = false;
+        this.waiting = this.clock.stalled(now);
       } else if (!this.waiting) {
         this.clock.pause(now);
         this.waiting = true;
       }
+      if (
+        this.phase === "starting" &&
+        audioState !== "buffering" &&
+        now - this.lastPlayAttempt >= LOAD_RETRY_MS
+      )
+        this.retryLoading();
     }
 
     this.gamepad.poll(this.pads(), now);
     this.drainInputs();
     if (this.settings.mode === "play" && !this.waiting) {
       const songTime = this.clock.songTime(now);
-      const judgeTime = songTime - Math.max(0, this.offsets.input);
+      const judgeTime = this.clock.inputTime(now);
       this.updateEngine(Math.min(judgeTime, this.engine.endTime), now);
       if (this.phase === "playing" && songTime >= this.engine.endTime)
         this.complete(false);
