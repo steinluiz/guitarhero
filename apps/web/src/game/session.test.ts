@@ -80,7 +80,7 @@ class FakeAudio implements AudioSource {
   destroy(): void {}
 }
 
-function testSession() {
+function testSession(options?: { onOverstrum?: () => void }) {
   const frames = new FakeFrames();
   const audio = new FakeAudio(frames);
   const keys = new EventTarget();
@@ -107,6 +107,7 @@ function testSession() {
     frames,
     keyboardTarget: keys,
     canvas: canvas as HTMLCanvasElement,
+    ...(options?.onOverstrum ? { onOverstrum: options.onOverstrum } : {}),
   });
   const key = (type: "keydown" | "keyup", code: string, time: number) => {
     const event = new Event(type, { cancelable: true });
@@ -536,5 +537,55 @@ test("handles dense consecutive same-lane and alternating streams without drops"
   expect(ended[0]?.stats.misses).toBe(0);
   expect(ended[0]?.timing?.count).toBe(notes.length);
   expect(ended[0]?.timing?.medianMs).toBeCloseTo(10, 0);
+  game.destroy();
+});
+
+test("onOverstrum fires once per frame on empty presses, not on missed notes or restore", () => {
+  let overstrums = 0;
+  const { frames, audio, game, key } = testSession({
+    onOverstrum: () => {
+      overstrums++;
+    },
+  });
+  const chart = normalizeChart({
+    notes: [
+      { t: 1000, len: 0, lane: 0 },
+      { t: 2500, len: 0, lane: 0 },
+    ],
+  });
+  game.start({
+    mode: "play",
+    chart,
+    multiplayer: { onReady() {}, onInput() {} },
+  });
+  audio.audioState = "playing";
+  frames.step(0);
+  game.startAt(3000);
+  frames.step(3000);
+  audio.audioState = "playing";
+  audio.sourceTime = 500;
+  frames.step(3500);
+
+  // Two empty presses in the same frame fire onOverstrum once.
+  key("keydown", "KeyS", 3510);
+  key("keydown", "KeyL", 3512);
+  audio.sourceTime = 516;
+  frames.step(3516);
+  expect(overstrums).toBe(1);
+
+  // Letting the first note scroll past unplayed does not trigger onOverstrum.
+  audio.sourceTime = 1300;
+  frames.step(4300);
+  expect(overstrums).toBe(1);
+
+  // Restoring a replay containing empty presses does not burst onOverstrum.
+  game.restore({
+    startAt: 3000,
+    ackedInputs: [
+      { t: 510, kind: "down", lane: 1 },
+      { t: 512, kind: "down", lane: 4 },
+    ],
+  });
+  expect(overstrums).toBe(1);
   game.destroy();
 });

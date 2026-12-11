@@ -58,6 +58,8 @@ export interface GameSessionOptions {
   readonly frames?: FrameScheduler;
   readonly gamepads?: () => ArrayLike<Gamepad | null>;
   readonly clock?: SongClock;
+  /** Called once per frame that had at least one empty press. */
+  readonly onOverstrum?: () => void;
 }
 
 export interface MultiplayerGameHooks {
@@ -131,6 +133,7 @@ export class GameSession {
   private readonly keyboardTarget: EventTarget | undefined;
   private readonly frames: FrameScheduler;
   private readonly pads: () => ArrayLike<Gamepad | null>;
+  private readonly onOverstrum: (() => void) | undefined;
   private readonly keyboard: KeyboardAdapter;
   private readonly gamepad: GamepadAdapter;
   private readonly frameState: Mutable<HighwayFrame>;
@@ -177,6 +180,7 @@ export class GameSession {
       options.gamepads ??
       (() => globalThis.navigator?.getGamepads?.() ?? NO_GAMEPADS);
     this.clock = options.clock ?? new SongClock();
+    this.onOverstrum = options.onOverstrum;
     this.keyboard = new KeyboardAdapter(
       (perf) => this.clock.inputTime(perf),
       (input) => this.receive(input, 1),
@@ -699,6 +703,7 @@ export class GameSession {
       if (note) this.hitDeltas.push(event.t - note.t);
     }
     this.highway.pushEvents(events, now);
+    if (events.some((e) => e.type === "overstrum")) this.onOverstrum?.();
   }
 
   private readonly frame = (timestamp: number): void => {

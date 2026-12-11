@@ -1,7 +1,8 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { type AudioSource, YouTubeSource } from "../audio/index.ts";
+import { type AudioSource, MissSounds, YouTubeSource } from "../audio/index.ts";
 import { GameSession } from "../game/index.ts";
 import { ui } from "../i18n/pt-BR.ts";
+import { getSettings } from "./library.ts";
 
 export interface Runtime {
   game: GameSession;
@@ -26,6 +27,7 @@ export function Stage({
     let disposed = false;
     let runtime: Runtime | undefined;
     let removeHarness: (() => void) | undefined;
+    let missSounds: MissSounds | undefined;
     async function initialize(host: HTMLDivElement) {
       const { createHighway, HighwayUnsupportedError } = await import(
         "@gh/highway"
@@ -49,11 +51,12 @@ export function Stage({
       }
       const { canvas } = highway;
       host.appendChild(canvas);
+      let audio: AudioSource<string> | undefined;
       try {
         const fake =
           import.meta.env.DEV &&
           new URLSearchParams(location.search).get("audio") === "fake";
-        const audio = fake
+        audio = fake
           ? new (await import("../dev/fake-audio.ts")).FakeAudioSource()
           : new YouTubeSource("yt");
         if (disposed) {
@@ -61,22 +64,38 @@ export function Stage({
           highway.destroy();
           return;
         }
-        runtime = { audio, game: new GameSession({ audio, highway, canvas }) };
+        const sounds = new MissSounds(() => {
+          const { volume, muted } = getSettings();
+          return muted ? 0 : volume;
+        });
+        missSounds = sounds;
+        runtime = {
+          audio,
+          game: new GameSession({
+            audio,
+            highway,
+            canvas,
+            onOverstrum: () => sounds.play(),
+          }),
+        };
         onReady(runtime);
         if (
           new URLSearchParams(location.search).has("dev") &&
           audio instanceof YouTubeSource
         ) {
+          const youtube = audio;
           void import("../dev/clock-harness.ts").then(
             ({ installClockHarness }) => {
               if (!disposed)
                 removeHarness = installClockHarness(
-                  () => audio.diagnosticPlayer,
+                  () => youtube.diagnosticPlayer,
                 );
             },
           );
         }
       } catch (error) {
+        missSounds?.destroy();
+        audio?.destroy();
         highway.destroy();
         throw error;
       }
@@ -90,6 +109,7 @@ export function Stage({
       disposed = true;
       removeHarness?.();
       runtime?.game.destroy();
+      missSounds?.destroy();
       host.replaceChildren();
     };
   }, [onReady, onError]);
