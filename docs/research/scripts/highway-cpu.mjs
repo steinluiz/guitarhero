@@ -1,4 +1,4 @@
-// Run from the repository root against root Vite. See highway-performance.md.
+// Serve the historical checkout described in ../highway-performance.md.
 import { chromium } from "playwright";
 import { mkdir, writeFile } from "node:fs/promises";
 

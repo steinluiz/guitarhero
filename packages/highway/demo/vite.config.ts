@@ -1,3 +1,3 @@
 export default {
-  publicDir: "../../../public",
+  publicDir: "../../../apps/web/public",
 };

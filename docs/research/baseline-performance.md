@@ -35,16 +35,22 @@ At DPR 2 the mean draw interval increased by 6.42 ms. About one in three interva
 
 ## Reproduction and data format
 
-Start the original game with `npm install && npm run dev -- --host 127.0.0.1 --port 5187`. Run the following from the repository root in another shell. The driver also works on the Phase 0 branch using the URL without `?dev`. On minimal Linux hosts, Playwright's `install-deps` command supplies the browser system libraries.
+Serve the original game from a separate checkout. The Canvas driver imports the original game and also works on the Phase 0 branch using the URL without `?dev`.
 
 ```sh
+git worktree add --detach /tmp/guitarhero-canvas d356269
+cd /tmp/guitarhero-canvas
+bun install
+bun run dev --host 127.0.0.1 --port 5187
+```
+
+In another shell, run the driver from the current checkout. On minimal Linux hosts, Playwright's `install-deps` command supplies the browser system libraries.
+
+```sh
+bun install --frozen-lockfile
+bun --bun playwright install chromium
 bench_dir=$(mktemp -d)
-npm install --prefix "$bench_dir" playwright@1.66.0
-export PLAYWRIGHT_BROWSERS_PATH="$bench_dir/browsers"
-"$bench_dir/node_modules/.bin/playwright" install chromium
-cp docs/research/scripts/canvas-baseline.mjs "$bench_dir/"
-mkdir "$bench_dir/results"
-~/.bun/bin/bun "$bench_dir/canvas-baseline.mjs" http://127.0.0.1:5187 "$bench_dir/results"
+bun docs/research/scripts/canvas-baseline.mjs http://127.0.0.1:5187 "$bench_dir"
 ```
 
 Each JSON file contains `frames` in tenths of a millisecond and one `gc` row per trace slice as `[type, startMicrosecondsSinceFirstPlayingDraw, durationMicroseconds]`. To reproduce the p95, sort `frames`, take rank `ceil(0.95 × N)` (1-based), and divide by ten. The 16.7 ms count uses the strict integer predicate `ticks > 167`. The two JSON extracts retain the frame intervals and qualifying GC events from the measurement window. [DPR 1 data](data/canvas-dpr1.json) · [DPR 2 data](data/canvas-dpr2.json) · [Playwright driver](scripts/canvas-baseline.mjs)

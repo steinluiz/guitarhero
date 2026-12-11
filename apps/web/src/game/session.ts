@@ -174,7 +174,7 @@ export class GameSession {
       beats: [],
       sections: [],
       heldLanes: this.held,
-      stats: this.engine.stats,
+      stats: this.engine.liveStats,
       progress: 0,
       countdownRemainingMs: 0,
       loadingElapsedMs: 0,
@@ -185,7 +185,7 @@ export class GameSession {
     this.snapshot = {
       phase: this.phase,
       mode: "play",
-      stats: this.frameState.stats,
+      stats: this.engine.stats,
       recordedCount: 0,
     };
     this.canvas?.addEventListener("click", this.retryLoading);
@@ -650,7 +650,7 @@ export class GameSession {
     frame.phrases = showChart ? this.engine.phrases : EMPTY_PHRASES;
     frame.beats = showChart ? this.chart.beats : EMPTY_CHART.beats;
     frame.sections = showChart ? this.chart.sections : EMPTY_CHART.sections;
-    frame.stats = this.engine.stats;
+    frame.stats = this.engine.liveStats;
     frame.progress = this.engine.lastNoteEnd
       ? Math.max(0, Math.min(1, frame.songTimeMs / this.engine.lastNoteEnd))
       : 0;
@@ -674,7 +674,7 @@ export class GameSession {
       this.snapshot = {
         phase: this.phase,
         mode: frame.mode,
-        stats: frame.stats,
+        stats: this.engine.stats,
         recordedCount: frame.recordedCount,
       };
       for (const subscriber of this.subscribers) subscriber();

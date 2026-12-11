@@ -54,6 +54,8 @@ export class Engine {
   readonly params: EngineParams;
   readonly lastNoteEnd: number;
   readonly endTime: number;
+  /** Reused read-only view for immediate reads, such as a render frame. */
+  readonly liveStats: Stats;
 
   private noteStates: NoteState[] = [];
   private phraseStates: PhraseState[] = [];
@@ -87,6 +89,53 @@ export class Engine {
       0,
     );
     this.endTime = this.lastNoteEnd + SONG_END_GRACE_MS;
+    const engine = this;
+    this.liveStats = Object.freeze({
+      get score() {
+        return Math.round(engine.scoreAt(engine.currentTime) / 1000);
+      },
+      get combo() {
+        return engine.combo;
+      },
+      get maxCombo() {
+        return engine.maxCombo;
+      },
+      get hits() {
+        return engine.hits;
+      },
+      get misses() {
+        return engine.misses;
+      },
+      get accuracy() {
+        const judged = engine.hits + engine.misses;
+        return judged === 0 ? 0 : engine.hits / judged;
+      },
+      get total() {
+        return engine.noteStates.length;
+      },
+      get multiplier() {
+        return engine.multiplier();
+      },
+      get power() {
+        return (
+          (engine.powerEnd === null
+            ? engine.powerMs
+            : engine.powerEnd - engine.currentTime) / POWER_FULL_MS
+        );
+      },
+      get powerActive() {
+        return engine.powerEnd !== null;
+      },
+      get powerActivations() {
+        return engine.powerActivations;
+      },
+      get phrasesCompleted() {
+        return engine.phrasesCompleted;
+      },
+      get phrasesFailed() {
+        return engine.phrasesFailed;
+      },
+    });
     this.reset();
   }
 
@@ -106,26 +155,9 @@ export class Engine {
     return this.held;
   }
 
+  /** Snapshot for consumers that retain stats across simulation updates. */
   get stats(): Stats {
-    const judged = this.hits + this.misses;
-    return {
-      score: Math.round(this.scoreAt(this.currentTime) / 1000),
-      combo: this.combo,
-      maxCombo: this.maxCombo,
-      hits: this.hits,
-      misses: this.misses,
-      accuracy: judged === 0 ? 0 : this.hits / judged,
-      total: this.noteStates.length,
-      multiplier: this.multiplier(),
-      power:
-        (this.powerEnd === null
-          ? this.powerMs
-          : this.powerEnd - this.currentTime) / POWER_FULL_MS,
-      powerActive: this.powerEnd !== null,
-      powerActivations: this.powerActivations,
-      phrasesCompleted: this.phrasesCompleted,
-      phrasesFailed: this.phrasesFailed,
-    };
+    return { ...this.liveStats };
   }
 
   /** Queue an input, returning the effective timestamp to retain in a replay. */

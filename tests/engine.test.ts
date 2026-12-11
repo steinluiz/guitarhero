@@ -80,6 +80,25 @@ test("sustain accrues within the note tail and stops at release", () => {
   expect(engine.heldLanes[0]).toBe(false);
 });
 
+test("the render stats view is reused while saved stats stay fixed", () => {
+  const engine = new Engine(
+    normalizeChart({ notes: [{ t: 1000, lane: 0, len: 1000 }] }),
+  );
+  const view = engine.liveStats;
+  expect(Object.isFrozen(view)).toBe(true);
+  engine.queue({ t: 1000, kind: "down", lane: 0 });
+  engine.update(1000);
+  const snapshot = engine.stats;
+  engine.update(1500);
+  expect(engine.liveStats).toBe(view);
+  expect(view.score).toBe(65);
+  expect(snapshot.score).toBe(50);
+  engine.processUpTo(1200, []);
+  expect(engine.liveStats).toBe(view);
+  expect(view).toMatchObject({ score: 0, hits: 0, misses: 1 });
+  expect(snapshot.hits).toBe(1);
+});
+
 test("authored phrases require the full chord and award one quarter of a meter", () => {
   const notes: Note[] = [
     { t: 1000, lane: 0, len: 0 },

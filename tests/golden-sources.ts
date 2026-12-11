@@ -69,7 +69,7 @@ export async function loadChartSource(source: ChartSource) {
     );
   return parseMidiFile(
     await Bun.file(
-      new URL(`../public/songs/${source}/notes.mid`, import.meta.url),
+      new URL(`../apps/web/public/songs/${source}/notes.mid`, import.meta.url),
     ).arrayBuffer(),
   );
 }

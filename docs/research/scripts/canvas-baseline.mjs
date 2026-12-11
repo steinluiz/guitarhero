@@ -1,4 +1,4 @@
-// Run from a temporary Playwright install. See ../baseline-performance.md.
+// Run against the pre-migration checkout described in ../baseline-performance.md.
 import { chromium } from 'playwright';
 import { writeFile } from 'node:fs/promises';
 
