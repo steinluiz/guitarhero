@@ -9,7 +9,9 @@ import {
 } from "@gh/protocol";
 import { MatchScoring } from "../scoring/match.ts";
 import {
+  INPUT_BURST,
   INPUT_HISTORY_TOLERANCE_MS,
+  INPUT_LEAD_TOLERANCE_MS,
   LOAD_TIMEOUT_MS,
   MATCH_FINISH_ALLOWANCE_MS,
   RESUME_CATCH_UP_MS,
@@ -178,11 +180,14 @@ describe("RoomActor", () => {
     const first = inputs(0, down);
     for (const transition of [
       command(playing, host, { ...first, seq: 1 }, start + 100),
-      command(playing, host, first, start - 1000),
+      command(playing, host, first, start - INPUT_LEAD_TOLERANCE_MS - 100),
       command(
         playing,
         host,
-        { ...first, events: Array.from({ length: 49 }, () => down) },
+        {
+          ...first,
+          events: Array.from({ length: INPUT_BURST + 1 }, () => down),
+        },
         start + 100,
       ),
     ]) {
@@ -401,9 +406,8 @@ test("a resume permits buffered history only from the disconnect window and only
     { type: "scoreTick" },
     startAt + INPUT_HISTORY_TOLERANCE_MS + 200,
   ).room;
-  expect(
-    command(tick, host, stale, startAt + 12_000).room.players[0]?.quit,
-  ).toBe(true);
+  const staleAt = startAt + INPUT_HISTORY_TOLERANCE_MS + 7_000;
+  expect(command(tick, host, stale, staleAt).room.players[0]?.quit).toBe(true);
 
   const disconnected = reduce(
     room,
@@ -413,29 +417,79 @@ test("a resume permits buffered history only from the disconnect window and only
   const resumed = reduce(
     disconnected,
     { type: "connect", id: host, name: "Lia" },
-    startAt + 12_000,
+    staleAt,
   ).room;
+  expect(command(resumed, host, stale, staleAt + 1).effects[1]).toMatchObject({
+    type: "send",
+    message: { type: "ack", seq: 0 },
+  });
   expect(
-    command(resumed, host, stale, startAt + 12_001).effects[1],
-  ).toMatchObject({ type: "send", message: { type: "ack", seq: 0 } });
-  expect(
-    command(resumed, host, stale, startAt + 12_001 + RESUME_CATCH_UP_MS).room
+    command(resumed, host, stale, staleAt + 1 + RESUME_CATCH_UP_MS).room
       .players[0]?.quit,
   ).toBe(true);
   const tooOld = inputs(0, { t: -3000, kind: "power" });
   const laterDisconnect = reduce(
     room,
     { type: "disconnect", id: host },
-    startAt + 4000,
+    startAt + INPUT_HISTORY_TOLERANCE_MS - 1000,
   ).room;
   const laterResume = reduce(
     laterDisconnect,
     { type: "connect", id: host, name: "Lia" },
-    startAt + 12_000,
+    staleAt,
   ).room;
   expect(
-    command(laterResume, host, tooOld, startAt + 12_001).room.players[0]?.quit,
+    command(laterResume, host, tooOld, staleAt + 1).room.players[0]?.quit,
   ).toBe(true);
+});
+
+test("tolerates YouTube buffering, clock lead drift and dense chord bursts mid-match", () => {
+  const { room, startAt } = startMatch(
+    normalizeChart({ notes: [{ t: 100, lane: 0, len: 90_000 }] }),
+  );
+  // 15 s behind wall clock (e.g. YouTube ad or mid-song buffering) stays accepted.
+  const buffered = command(
+    room,
+    host,
+    inputs(0, { t: 1000, kind: "down", lane: 0 }),
+    startAt + 16_000,
+  );
+  expect(buffered.room.players[0]?.quit).toBe(false);
+  expect(buffered.effects[1]).toMatchObject({
+    type: "send",
+    message: { type: "ack", seq: 0 },
+  });
+
+  // 2 s ahead of server clock is deferred for retry instead of killing the player.
+  const ahead = command(
+    buffered.room,
+    host,
+    inputs(1, { t: 18_500, kind: "up", lane: 0 }),
+    startAt + 16_500,
+  );
+  expect(ahead.room.players[0]?.quit).toBe(false);
+  expect(ahead.effects[0]).toMatchObject({
+    type: "send",
+    message: { type: "inputsRejected", retryAfterMs: 2000 },
+  });
+
+  // 80 dense chord events over 200 ms stay accepted.
+  const burst = Array.from({ length: 80 }, (_, index) => ({
+    kind: (index % 2 === 0 ? "down" : "up") as "down" | "up",
+    t: 18_600 + index * 2.5,
+    lane: (index % 5) as 0 | 1 | 2 | 3 | 4,
+  }));
+  const dense = command(
+    buffered.room,
+    host,
+    inputs(1, ...burst),
+    startAt + 20_000,
+  );
+  expect(dense.room.players[0]?.quit).toBe(false);
+  expect(dense.effects[1]).toMatchObject({
+    type: "send",
+    message: { type: "ack", seq: 1 },
+  });
 });
 
 test("quit uses the elapsed client cutoff, retaining intervening sustain points and misses", () => {

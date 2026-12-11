@@ -189,6 +189,10 @@ export async function startServer(options: ServerOptions = {}) {
   function apply(entry: RoomEntry, effect: RoomEffect): void {
     switch (effect.type) {
       case "send":
+        if (effect.reason)
+          console.warn(
+            `[room ${entry.room.code}] inputs rejected for player ${effect.id}: ${effect.reason}`,
+          );
         send(sessions.get(effect.id)?.socket ?? null, effect.message);
         break;
       case "broadcast":
