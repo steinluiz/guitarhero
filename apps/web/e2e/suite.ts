@@ -1,0 +1,544 @@
+import assert from "node:assert/strict";
+import { isDeepStrictEqual } from "node:util";
+import { parseMidiFile } from "@gh/charts";
+import type { Browser, Page } from "playwright";
+import { SONGS } from "../../song-catalog.ts";
+import { ui } from "../src/i18n/pt-BR.ts";
+
+const screenshots = new URL(
+  "../../../docs/research/ui-screenshots/",
+  import.meta.url,
+);
+const button = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true });
+const phase = (page: Page, name: string) =>
+  page
+    .locator(`#sessionState[data-phase="${name}"]`)
+    .waitFor({ state: "attached" });
+const shot = async (page: Page, name: string) => {
+  if (Bun.argv.includes("--screenshots"))
+    await page.screenshot({
+      path: new URL(`${name}.png`, screenshots).pathname,
+    });
+};
+const codes = ["KeyA", "KeyS", "KeyJ", "KeyK", "KeyL"];
+const viewport = { width: 1320, height: 800 };
+export async function runSuite(browser: Browser, base: string) {
+  const errors: string[] = [];
+  async function newPage(deviceScaleFactor = 1) {
+    const context = await browser.newContext({ viewport, deviceScaleFactor });
+    await context.addInitScript(() =>
+      window.addEventListener("gh:fake-play", (event) => {
+        document.documentElement.dataset.mediaOrigin = String(
+          (event as CustomEvent<number>).detail,
+        );
+      }),
+    );
+    const page = await context.newPage();
+    page.setDefaultTimeout(18000);
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("console", (m) => {
+      if (m.type() === "error" || /Divergência de pontuação/.test(m.text()))
+        errors.push(m.text());
+    });
+    return page;
+  }
+  async function done(page: Page) {
+    await page.context().close();
+    assert.deepEqual(errors, []);
+  }
+  const url = `${base}/?audio=fake`;
+  async function solo() {
+    const page = await newPage();
+    const epoch = new Date("2025-01-01T00:00:00Z");
+    await page.clock.install({ time: epoch });
+    await page.goto(url);
+    await page.locator("#play:enabled").waitFor();
+    assert.deepEqual(await page.locator("#songList b").allTextContents(), [
+      ...SONGS.map((s) => s.title),
+      ui.custom,
+    ]);
+    assert.equal(
+      await page
+        .locator("#songList img")
+        .evaluateAll((images) =>
+          images.every((img) => (img as HTMLImageElement).naturalWidth > 0),
+        ),
+      true,
+    );
+    assert.equal(await page.locator("#offset").count(), 0);
+    const video = await page.locator(".video").boundingBox();
+    assert(video && Math.min(video.width, video.height) >= 200);
+    await shot(page, "menu");
+    await page.clock.pauseAt(new Date(epoch.getTime() + 60000));
+    for (const song of SONGS) {
+      // The clock drives the real game loop, DOM input, SongClock, renderer and results.
+      await page
+        .locator(`#songList [data-song="${song.id}"]`)
+        .dispatchEvent("click");
+      await page
+        .locator('#difficulties [data-diff="easy"]')
+        .dispatchEvent("click");
+      await page.locator("#play:enabled").waitFor();
+      const chart = parseMidiFile(
+        await Bun.file(
+          new URL(`../../../public${song.chart}`, import.meta.url),
+        ).arrayBuffer(),
+      ).charts.easy;
+      assert(chart);
+      await page.locator("#play").dispatchEvent("click");
+      await page.locator("#menu").waitFor({ state: "detached" });
+      await page.clock.runFor(64);
+      await page.clock.fastForward(3100);
+      await page.clock.runFor(320);
+      await phase(page, "playing");
+      if (song === SONGS[0]) {
+        await page.keyboard.press("Escape");
+        await page.clock.runFor(270);
+        await page.locator("#pause").waitFor();
+        await page.clock.fastForward(1000);
+        await button(page, ui.resume).dispatchEvent("click");
+        await page.clock.fastForward(3100);
+        await page.clock.runFor(320);
+        await phase(page, "playing");
+      }
+      const origin = await page.evaluate(() =>
+        Number(document.documentElement.dataset.mediaOrigin),
+      );
+      let now = await page.evaluate(() => performance.now());
+      const events = chart.notes
+        .flatMap((n) => [
+          { t: n.t, lane: n.lane, down: true },
+          { t: n.t + Math.max(1, n.len), lane: n.lane, down: false },
+        ])
+        .sort((a, b) => a.t - b.t || Number(a.down) - Number(b.down));
+      let captured = false;
+      for (const event of events) {
+        const at = Math.round(origin + song.offsetMs + event.t);
+        if (at > now) {
+          await page.clock.fastForward(at - now);
+          now = at;
+        }
+        await page.evaluate(
+          ({ type, code }) => {
+            // Native Chromium event.timeStamp uses its real clock even when Playwright virtualizes performance.now().
+            const e = new KeyboardEvent(type, {
+              code,
+              bubbles: true,
+              cancelable: true,
+            });
+            Object.defineProperty(e, "timeStamp", { value: performance.now() });
+            window.dispatchEvent(e);
+          },
+          {
+            type: event.down ? "keydown" : "keyup",
+            code: codes[event.lane] ?? "",
+          },
+        );
+        if (!captured && song === SONGS[0] && event.t > 15000) {
+          await shot(page, "playing");
+          captured = true;
+        }
+      }
+      await page.clock.fastForward(4000);
+      await page.locator("#results").waitFor();
+      const stats = await page.locator("#results .stats b").allTextContents();
+      const hits = Number(stats[2]),
+        misses = Number(stats[3]);
+      assert.equal(hits + misses, chart.notes.length);
+      assert(
+        Number(stats[0]?.replace("%", "")) >= 95 &&
+          hits >= 0.95 * chart.notes.length,
+        JSON.stringify({ song: song.id, stats }),
+      );
+      assert(
+        Number(
+          (
+            (await page.locator("#results .big").textContent()) ?? ""
+          ).replaceAll(".", ""),
+        ) >=
+          hits * 50,
+      );
+      if (song === SONGS[0]) await shot(page, "results");
+      console.log(song.title, stats.join(" / "));
+      await button(page, ui.menu).dispatchEvent("click");
+    }
+    await done(page);
+  }
+
+  async function recording() {
+    const page = await newPage();
+    await page.addInitScript(() => {
+      if (localStorage.getItem("settings")) return;
+      localStorage.setItem(
+        "settings",
+        JSON.stringify({
+          songId: "custom",
+          difficulty: "easy",
+          source: "recorded",
+          offsets: { custom: 230 },
+          customUrl: "gGdGFtwCNBE",
+          volume: 65,
+          speed: 1.6,
+        }),
+      );
+      localStorage.setItem(
+        "chart:gGdGFtwCNBE:easy",
+        JSON.stringify([
+          { t: 1, lane: 1, len: 0 },
+          { t: 2, lane: 2, len: 0.4 },
+        ]),
+      );
+    });
+    await page.goto(url);
+    await page.locator('#sources [data-source="recorded"].active').waitFor();
+    assert.match(
+      (await page.locator("#sourceHint").textContent()) ?? "",
+      /2 notas/,
+    );
+    assert.equal(await page.locator("#volume").inputValue(), "65");
+    assert.equal(await page.locator("#offset").inputValue(), "230");
+    assert.equal(await page.locator("#speed").inputValue(), "1.6");
+    assert(
+      await page.evaluate(() =>
+        localStorage.getItem("gh:v1:chart:gGdGFtwCNBE:easy"),
+      ),
+    );
+    await button(page, ui.muted).click();
+    assert.equal(await page.locator("#volume").inputValue(), "0");
+    await page.keyboard.press("m");
+    assert.equal(await page.locator("#volume").inputValue(), "65");
+    await button(page, ui.record).click();
+    await phase(page, "playing");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("PageUp");
+    await page.keyboard.press("a");
+    await page.keyboard.down("s");
+    await page.waitForTimeout(380);
+    await page.keyboard.up("s");
+    await page.keyboard.press("Escape");
+    await button(page, ui.quit).click();
+    await page.getByText(ui.saved, { exact: true }).waitFor();
+    assert.equal(
+      (await page.locator("#results .big").textContent()) ?? "",
+      "2 notas",
+    );
+    await button(page, ui.menu).click();
+    const downloading = page.waitForEvent("download");
+    await button(page, ui.export).click();
+    const download = await downloading;
+    const path = await download.path();
+    assert(path);
+    const file = await Bun.file(path).text();
+    const data = JSON.parse(file);
+    assert.equal(data.offsetMs, 490);
+    assert(data.notes[1].len >= 0.25);
+    await page.locator("#importFile").setInputFiles({
+      name: download.suggestedFilename(),
+      mimeType: "application/json",
+      buffer: Buffer.from(file),
+    });
+    await page.getByText("Chart importado · 2 notas").waitFor();
+    await button(page, ui.calibrate).click();
+    for (let i = 0; i < 9; i++) {
+      await page.evaluate((i) => {
+        for (const [type, ts] of [
+          ["keydown", i * 600 + 100],
+          ["keyup", i * 600 + 100 + (((i % 3) + 1) * 1000) / 60],
+        ] as const) {
+          const key = new KeyboardEvent(type, { code: "Space", bubbles: true });
+          Object.defineProperty(key, "timeStamp", { value: ts });
+          window.dispatchEvent(key);
+        }
+      }, i);
+      await page.waitForTimeout(30);
+    }
+    await page.getByText(ui.coarse).waitFor();
+    await page.locator("#calibration input").fill("28");
+    await button(page, ui.save).click();
+    assert.equal(
+      await page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem("gh:v1:settings") ?? "{}").value
+            .visualOffsetMs,
+      ),
+      28,
+    );
+    // Reload with ?dev and use the same import field for the two authoring formats.
+    await page.goto(`${url}&dev`);
+    await page.locator('#songList [data-song="mr-brightside"]').click();
+    assert.equal(
+      await page.locator("#offsetField b").textContent(),
+      "-1336 ms",
+    );
+    for (const extension of ["mid", "midi", "chart"]) {
+      const fixture =
+        extension === "chart"
+          ? "../../../tests/fixtures/sample.chart"
+          : "../../../public/songs/mr-brightside/notes.mid";
+      const file = await Bun.file(
+        new URL(fixture, import.meta.url),
+      ).arrayBuffer();
+      await page.locator("#importFile").setInputFiles({
+        name: `test.${extension}`,
+        mimeType: "application/octet-stream",
+        buffer: Buffer.from(file),
+      });
+      await page.locator('#sources [data-source="imported"].active').waitFor();
+      assert.match(
+        (await page.locator("#status").textContent()) ?? "",
+        /Importado:/,
+      );
+    }
+    await done(page);
+    console.log(
+      "Legacy storage, record/export/import, volume, offsets and calibration passed",
+    );
+  }
+  async function multiplayer() {
+    const host = await newPage(0.75);
+    const guest = await newPage(0.75);
+    const notes = [1, 2, 3, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27].map(
+      (t, i) => ({ t, lane: i % 5, len: 0 }),
+    );
+    for (const page of [host, guest]) {
+      await page.context().addInitScript(
+        ({ notes, codes }) => {
+          let origin = 0,
+            next = notes.length;
+          window.addEventListener("gh:fake-play", (event) => {
+            origin = (event as CustomEvent<number>).detail;
+            const position = performance.now() - origin;
+            next = notes.findIndex((n) => n.t * 1000 >= position);
+            if (next < 0) next = notes.length;
+          });
+          // Deliver due DOM events before rendering the next frame, with the time they occurred.
+          // On a software GPU, a frame can block the main thread longer than the judgement window.
+          const request = window.requestAnimationFrame.bind(window);
+          window.requestAnimationFrame = (callback) =>
+            request((ts) => {
+              if (
+                document
+                  .querySelector("#sessionState")
+                  ?.getAttribute("data-phase") === "playing"
+              ) {
+                for (
+                  let note = notes[next];
+                  note && origin + note.t * 1000 <= ts;
+                  note = notes[++next]
+                ) {
+                  const code = codes[note.lane];
+                  if (!code) continue;
+                  for (const type of ["keydown", "keyup"]) {
+                    const event = new KeyboardEvent(type, {
+                      code,
+                      bubbles: true,
+                      cancelable: true,
+                    });
+                    Object.defineProperty(event, "timeStamp", {
+                      value: origin + note.t * 1000,
+                    });
+                    window.dispatchEvent(event);
+                  }
+                }
+              }
+              callback(ts);
+            });
+        },
+        { notes, codes },
+      );
+    }
+    await host.goto(url);
+    await host.locator('#songList [data-song="custom"]').click();
+    await host.locator("#videoUrl").fill("gGdGFtwCNBE");
+    await host.locator("#importFile").setInputFiles({
+      name: "sala.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify({ difficulty: "easy", notes })),
+    });
+    await host.getByText("Chart importado · 13 notas").waitFor();
+    await button(host, ui.multiplayer).click();
+    await host.getByLabel(ui.name, { exact: true }).fill("Lia");
+    await button(host, ui.create).click();
+    await host.locator(".roomcode").waitFor();
+    const code = (await host.locator(".roomcode").textContent()) ?? "";
+    assert.match(code, /^[A-HJ-NP-Z]{4}$/);
+    await host
+      .context()
+      .grantPermissions(["clipboard-read", "clipboard-write"]);
+    await button(host, ui.copy).click();
+    await button(host, ui.copied).waitFor();
+    assert.equal(
+      await host.evaluate(() => navigator.clipboard.readText()),
+      `${base}/?sala=${code}`,
+    );
+    await guest.goto(`${url}&sala=${code}`);
+    assert.equal(await guest.getByLabel(ui.code).inputValue(), code);
+    await guest.getByLabel(ui.name, { exact: true }).fill("Beto");
+    await button(guest, ui.enter).click();
+    await host.locator('.songpick [data-song="custom"]').click();
+    await host.locator('#mpDiffs [data-diff="easy"]').click();
+    await guest.locator('#mpDiffs [data-diff="easy"].active').waitFor();
+    assert(await button(host, ui.start).isDisabled());
+    await button(guest, ui.ready).click();
+    await host.getByText(ui.allReady).waitFor();
+    await shot(host, "multiplayer-room");
+    // Two software-rendered WebGL contexts share the CI runner's GPU process.
+    await Promise.all(
+      [host, guest].map((p) => p.setViewportSize({ width: 980, height: 500 })),
+    );
+    const resumeMessages: unknown[] = [];
+    const official = new Map<string, number>();
+    guest.on("websocket", (ws) =>
+      ws.on("framereceived", ({ payload }) => {
+        if (typeof payload !== "string" || !payload.startsWith("{")) return;
+        const msg = JSON.parse(payload);
+        if (msg.type === "resume") resumeMessages.push(msg);
+        if (msg.type === "results")
+          for (const p of msg.players) official.set(p.name, p.stats.score);
+      }),
+    );
+    // Lose the second input batch before reloading. The resumed client must resend its unacked suffix.
+    await guest.evaluate(() => {
+      const send = WebSocket.prototype.send;
+      WebSocket.prototype.send = function (data) {
+        if (typeof data === "string" && data.startsWith("{")) {
+          const message = JSON.parse(data);
+          if (message.type === "inputs" && message.seq >= 1) {
+            document.documentElement.dataset.lostBatch = JSON.stringify(
+              message.events,
+            );
+            return;
+          }
+        }
+        send.call(this, data);
+      };
+    });
+    await button(host, ui.start).click();
+    await Promise.all([phase(host, "playing"), phase(guest, "playing")]);
+    await guest.waitForFunction(
+      () =>
+        Number(
+          document.querySelector("#sessionState")?.getAttribute("data-score"),
+        ) >= 100,
+    );
+    await guest.waitForFunction(
+      () => !!document.documentElement.dataset.lostBatch,
+    );
+    const beforeReload = Number(
+      await guest.locator("#sessionState").getAttribute("data-score"),
+    );
+    const lostBatch = await guest.evaluate(
+      () => document.documentElement.dataset.lostBatch,
+    );
+    const replayed = guest
+      .waitForEvent("websocket", {
+        predicate: (ws) => ws.url().endsWith("/ws"),
+      })
+      .then((ws) =>
+        ws.waitForEvent("framesent", {
+          predicate: ({ payload }) => {
+            if (!String(payload).startsWith("{")) return false;
+            const message = JSON.parse(String(payload));
+            return (
+              message.type === "inputs" &&
+              isDeepStrictEqual(message.events, JSON.parse(lostBatch ?? "null"))
+            );
+          },
+        }),
+      );
+    await guest.reload();
+    await phase(guest, "playing");
+    await replayed;
+    assert(resumeMessages.length >= 1, "Guest did not receive resume");
+    await Promise.all(
+      [host, guest].map((p) =>
+        p.waitForFunction(
+          () => document.querySelector("#mpResults .hint")?.textContent === "",
+          {},
+          { timeout: 30000 },
+        ),
+      ),
+    );
+    for (const [page, name] of [
+      [host, "Lia"],
+      [guest, "Beto"],
+    ] as const) {
+      const local = Number(
+        await page
+          .locator("#mpResults .panel")
+          .getAttribute("data-local-score"),
+      );
+      assert(
+        local > (page === guest ? beforeReload : 0),
+        JSON.stringify({
+          name,
+          local,
+          official: Object.fromEntries(official),
+          ranking: await page.locator(".ranking").textContent(),
+        }),
+      );
+      assert.equal(official.get(name), local);
+      assert.equal(await page.locator(".ranking li").count(), 2);
+      assert.equal(
+        await page.locator(".ranking .you .score").textContent(),
+        local.toLocaleString("pt-BR"),
+      );
+    }
+    console.log(
+      "Multiplayer scores after guest reload",
+      Object.fromEntries(official),
+    );
+    await button(host, ui.backRoom).click();
+    await guest.locator("#mpRoom").waitFor();
+    await button(guest, ui.leave).click();
+    await guest.locator("#mpJoin").waitFor();
+    await button(host, ui.leave).click();
+    await host.locator("#mpJoin").waitFor();
+    await done(guest);
+    await done(host);
+  }
+  async function rendererFallback() {
+    for (const unsupported of [false, true]) {
+      const page = await newPage();
+      await page.addInitScript((unsupported) => {
+        Object.defineProperty(navigator, "gpu", { value: undefined });
+        HTMLCanvasElement.prototype.getContext = new Proxy(
+          HTMLCanvasElement.prototype.getContext,
+          {
+            apply(target, canvas, args) {
+              if (canvas.id === "highway" && (unsupported || args[0] !== "2d"))
+                return null;
+              return Reflect.apply(target, canvas, args);
+            },
+          },
+        );
+      }, unsupported);
+      await page.goto(url);
+      if (unsupported) {
+        await page.getByRole("alert").waitFor();
+        assert.match(
+          (await page.getByRole("alert").textContent()) ?? "",
+          /Seu navegador não conseguiu iniciar a pista/,
+        );
+      } else {
+        await page.locator("#play:enabled").waitFor();
+        assert(
+          await page
+            .locator("#highway")
+            .evaluate(
+              (canvas) => !!(canvas as HTMLCanvasElement).getContext("2d"),
+            ),
+        );
+      }
+      await done(page);
+    }
+    console.log(
+      "WebGL unavailable: Canvas fallback and unsupported-renderer error passed",
+    );
+  }
+  await recording();
+  await multiplayer();
+  await rendererFallback();
+  await solo();
+}
