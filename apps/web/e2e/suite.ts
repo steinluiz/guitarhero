@@ -508,6 +508,31 @@ export async function runSuite(browser: Browser, base: string) {
     );
     await button(host, ui.backRoom).click();
     await guest.locator("#mpRoom").waitFor();
+    await button(guest, ui.ready).click();
+    await button(host, ui.start).click();
+    await Promise.all([phase(host, "playing"), phase(guest, "playing")]);
+    host.once("dialog", (dialog) => dialog.accept());
+    await host.keyboard.press("Escape");
+    await button(host, ui.backRoom).click();
+    await button(host, ui.solo).click();
+    await host.locator("#play").click();
+    await phase(host, "playing");
+    guest.once("dialog", (dialog) => dialog.accept());
+    await guest.keyboard.press("Escape");
+    await guest.waitForFunction(
+      () => document.querySelector("#mpResults .hint")?.textContent === "",
+    );
+    await host.keyboard.press("Escape");
+    await host.locator("#pause").waitFor();
+    await button(host, ui.quit).click();
+    await button(host, ui.multiplayer).click();
+    assert.equal(await host.locator(".ranking li").count(), 2);
+    assert.deepEqual(await host.locator(".ranking small").allTextContents(), [
+      ui.left,
+      ui.left,
+    ]);
+    await button(host, ui.backRoom).click();
+    await guest.locator("#mpRoom").waitFor();
     await button(guest, ui.leave).click();
     await guest.locator("#mpJoin").waitFor();
     await button(host, ui.leave).click();
@@ -639,9 +664,14 @@ export async function runSuite(browser: Browser, base: string) {
         // CDP changes devicePixelRatio but headless Chromium does not send the
         // display-change notification. Deliver it to the registered query.
         const match = window.matchMedia.bind(window);
-        window.matchMedia = query => {
+        window.matchMedia = (query) => {
           const list = match(query);
-          if (query.startsWith("(resolution:")) window.addEventListener("test:dpr", () => list.dispatchEvent(new Event("change")), {once:true});
+          if (query.startsWith("(resolution:"))
+            window.addEventListener(
+              "test:dpr",
+              () => list.dispatchEvent(new Event("change")),
+              { once: true },
+            );
           return list;
         };
         const get = HTMLCanvasElement.prototype.getContext;
@@ -694,6 +724,69 @@ export async function runSuite(browser: Browser, base: string) {
       await done(page);
     }
   }
+  async function selectionAndPreview() {
+    const page = await newPage();
+    await stubYouTube(page, true);
+    await page.goto(base);
+    await page.locator("iframe#yt").waitFor();
+    await page.locator('#difficulties [data-diff="expert"]').click();
+    await page.locator("#play").click();
+    await page.locator('#difficulties [data-diff="easy"]').click();
+    await page.evaluate(() => window.dispatchEvent(new Event("test:ready")));
+    // Let the pending promise and its React commit complete.
+    await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        ),
+    );
+    assert(await page.locator("#menu").isVisible());
+    await page.locator("#play").click();
+    await phase(page, "playing");
+    const title = SONGS[0]?.title;
+    await page.evaluate(async () => {
+      // Another settings consumer can update the selection during play.
+      const moduleUrl = "/src/ui/library.ts";
+      const { updateSettings } = await import(moduleUrl);
+      updateSettings({ difficulty: "expert", songId: "scar-tissue" });
+      window.dispatchEvent(new Event("test:video-end"));
+    });
+    await page.locator("#results").waitFor();
+    assert.equal(
+      await page.locator("#results h2").textContent(),
+      `${title} · Fácil`,
+    );
+    await button(page, ui.menu).click();
+    await button(page, ui.multiplayer).click();
+    await page.getByLabel(ui.name, { exact: true }).fill("Lia");
+    await button(page, ui.create).click();
+    await page.locator('.songpick [data-song="toxicity"]').click();
+    await page.getByText(ui.inviteOthers).waitFor();
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("test:video-error")),
+    );
+    await page.locator("#mpStatus.error").waitFor();
+    assert(await button(page, ui.start).isDisabled());
+    await button(page, ui.solo).click();
+    assert.equal(await page.locator("#status").textContent(), "");
+    await page.evaluate(() =>
+      window.dispatchEvent(
+        new CustomEvent("test:video-error", { detail: "iywaBOMvYLI" }),
+      ),
+    );
+    assert.equal(await page.locator("#status").textContent(), "");
+    await page.locator("#play").click();
+    await phase(page, "playing");
+    await page.evaluate(() =>
+      window.dispatchEvent(
+        new CustomEvent("test:video-error", { detail: "iywaBOMvYLI" }),
+      ),
+    );
+    await page.keyboard.press("Escape");
+    await page.locator("#pause").waitFor();
+    await done(page);
+  }
+  await selectionAndPreview();
   await mobilePlayer();
   await recording();
   await multiplayer();

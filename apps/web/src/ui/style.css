@@ -341,7 +341,10 @@ button.primary:hover:not(:disabled) {
     height: 75vh;
   }
   .layout[data-playing="true"] {
-    grid-template-rows: auto minmax(200px, calc(100dvh - max(200px, (100vw - 32px) * 9 / 16) - 48px));
+    grid-template-rows: auto minmax(
+        200px,
+        calc(100dvh - max(200px, (100vw - 32px) * 9 / 16) - 48px)
+      );
   }
   .layout[data-playing="true"] .side {
     display: contents;

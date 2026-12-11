@@ -3,6 +3,20 @@ import type { Page } from "playwright";
 // Exercise YouTubeSource and the real iframe layout without external video or ads.
 export async function stubYouTube(page: Page, delayReady = false) {
   await page.addInitScript((delayReady) => {
+    // A previous cue can report an error after the shared player has moved on.
+    // Preserve the optional source identity supplied by the audio adapter.
+    const dispatch = EventTarget.prototype.dispatchEvent;
+    let lateVideo: string | null = null;
+    EventTarget.prototype.dispatchEvent = function (event) {
+      if (
+        lateVideo &&
+        event.type === "error" &&
+        event instanceof CustomEvent &&
+        event.detail instanceof Error
+      )
+        Object.assign(event.detail, { videoId: lateVideo });
+      return dispatch.call(this, event);
+    };
     class Player {
       state = 5;
       since = 0;
@@ -29,9 +43,11 @@ export async function stubYouTube(page: Page, delayReady = false) {
         if (delayReady)
           window.addEventListener("test:ready", ready, { once: true });
         else queueMicrotask(ready);
-        window.addEventListener("test:video-error", () =>
-          options.events.onError({ data: 101 }),
-        );
+        window.addEventListener("test:video-error", (e) => {
+          lateVideo = (e as CustomEvent<string>).detail ?? null;
+          options.events.onError({ data: 101 });
+          lateVideo = null;
+        });
         window.addEventListener("test:video-end", () => {
           this.state = 0;
           options.events.onStateChange();

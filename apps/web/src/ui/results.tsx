@@ -1,5 +1,16 @@
+import type { PlayerResult, PlayerScore } from "@gh/protocol";
 import type { GameResult } from "../game/index.ts";
 import { scoreText, ui } from "../i18n/pt-BR.ts";
+
+export function rankingDetail(
+  finished: boolean,
+  live: PlayerScore | undefined,
+  final: PlayerResult | null,
+) {
+  if (final?.quit || live?.quit) return ui.left;
+  if (final) return ui.rankDetail(final.stats.accuracy, final.stats.maxCombo);
+  return live?.finished || finished ? "✓" : ui.playing;
+}
 
 export function SoloResults({
   result,
