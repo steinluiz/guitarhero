@@ -1,0 +1,263 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { GameResult } from "../game/index.ts";
+import { errorText, invalidVideo, ui } from "../i18n/pt-BR.ts";
+import { isOffsetAdjustable, offsetsFor } from "../storage/index.ts";
+import { Calibration } from "./calibration.tsx";
+import {
+  changeOffset,
+  diffLabel,
+  updateSettings,
+  useLibrary,
+  useSettings,
+} from "./library.ts";
+import { Menu, type Status } from "./menu.tsx";
+import {
+  initialScreen,
+  Lobby,
+  Ranking,
+  type Screen,
+  useMultiplayer,
+} from "./multiplayer.tsx";
+import { SoloResults } from "./results.tsx";
+import { Sidebar } from "./sidebar.tsx";
+import { type Runtime, SessionOverlay, Stage } from "./stage.tsx";
+import "./style.css";
+
+function videoError(error: unknown, video: string): string | null {
+  const reported = (error as { videoId?: unknown } | null)?.videoId;
+  return typeof reported === "string" && reported !== video
+    ? null
+    : errorText(error);
+}
+
+export function App() {
+  const settings = useSettings();
+  const library = useLibrary(settings);
+  const [runtime, setRuntime] = useState<Runtime | null>(null);
+  const [failure, setFailure] = useState("");
+  const [screen, show] = useState<Screen>(initialScreen);
+  const [status, setStatus] = useState<Status>({ message: "" });
+  const [result, setResult] = useState<{
+    run: GameResult;
+    title: string;
+    difficulty: string;
+  } | null>(null);
+  const mp = useMultiplayer(runtime, show);
+  const { song, chart } = library;
+  const preview =
+    screen === "menu"
+      ? song.videoId
+      : screen === "mp"
+        ? mp.room?.song?.videoId
+        : null;
+  const [previewFailure, setPreviewFailure] = useState<{
+    screen: Screen;
+    video: string;
+    message: string;
+  } | null>(null);
+  const previewError =
+    previewFailure?.screen === screen && previewFailure.video === preview
+      ? previewFailure.message
+      : "";
+
+  const soloVideo = useRef("");
+  const generation = useRef(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: these inputs identify the selected run.
+  useLayoutEffect(() => {
+    generation.current++;
+  }, [
+    screen,
+    song.id,
+    song.videoId,
+    settings.difficulty,
+    library.source,
+    chart,
+  ]);
+  useLayoutEffect(() => {
+    if (!runtime || !preview || (screen !== "menu" && screen !== "mp")) return;
+    let current = true;
+    const failed = (error: unknown) => {
+      const message = videoError(error, preview);
+      if (current && message !== null)
+        setPreviewFailure({
+          screen,
+          video: preview,
+          message,
+        });
+    };
+    const onError = (event: Event) =>
+      failed((event as CustomEvent<Error>).detail);
+    setPreviewFailure(null);
+    runtime.audio.events.addEventListener("error", onError);
+    runtime.audio.load(preview).catch(failed);
+    return () => {
+      current = false;
+      runtime.audio.events.removeEventListener("error", onError);
+    };
+  }, [preview, runtime, screen]);
+  useEffect(() => {
+    if (!runtime || screen !== "playing") return;
+    const onError = (event: Event) => {
+      const message = videoError(
+        (event as CustomEvent<Error>).detail,
+        soloVideo.current,
+      );
+      if (message === null) return;
+      setStatus({ message, error: true });
+      runtime.game.stop();
+      show("menu");
+    };
+    runtime.audio.events.addEventListener("error", onError);
+    return () => runtime.audio.events.removeEventListener("error", onError);
+  }, [runtime, screen]);
+  async function start(mode: "play" | "record") {
+    if (!runtime || !song.videoId) {
+      setStatus({ message: invalidVideo, error: true });
+      return;
+    }
+    const attempt = ++generation.current;
+    try {
+      await runtime.audio.load(song.videoId);
+      if (attempt !== generation.current) return;
+      if (mode === "play" && !chart) throw new Error(ui.noChart);
+      const adjustable = isOffsetAdjustable(song.id, location.search);
+      const base = chart ?? library.loaded?.data?.charts.expert;
+      soloVideo.current = song.videoId;
+      runtime.game.start({
+        mode,
+        ...(base ? { chart: base } : {}),
+        difficulty: settings.difficulty,
+        videoId: song.videoId,
+        adjustableOffset: adjustable,
+        offsets: offsetsFor(settings, song, adjustable),
+        lookaheadMs: settings.speed * 1000,
+        onOffsetChange: (value) => changeOffset(song.id, value),
+        onEnd: (r) => {
+          if (r.mode === "record" && r.recorded.length && song.videoId) {
+            library.saveRecorded(song.videoId, settings.difficulty, r.recorded);
+            updateSettings({ source: "recorded" });
+          }
+          setResult({
+            run: r,
+            title: song.title,
+            difficulty: diffLabel(settings.difficulty),
+          });
+          show("results");
+        },
+      });
+      show("playing");
+    } catch (e) {
+      if (attempt !== generation.current) return;
+      const message = videoError(e, song.videoId);
+      if (message === null) return;
+      setStatus({ message, error: true });
+      show("menu");
+    }
+  }
+  const playing = screen === "playing" || screen === "mpPlaying";
+  useLayoutEffect(() => {
+    if (playing && window.matchMedia("(max-width: 900px)").matches)
+      document.querySelector(".video")?.scrollIntoView({ block: "start" });
+  }, [playing]);
+  return (
+    <div className="layout" data-playing={playing}>
+      <section className="stage">
+        <Stage onReady={setRuntime} onError={setFailure} />
+        {runtime && (
+          <SessionOverlay
+            game={runtime.game}
+            active={screen === "playing"}
+            onQuit={() => show("menu")}
+          />
+        )}
+        {failure ? (
+          <div className="overlay">
+            <div className="panel small">
+              <p role="alert">{failure}</p>
+            </div>
+          </div>
+        ) : screen === "menu" || screen === "mp" ? (
+          <div className="overlay" id={screen}>
+            <div className="panel menu">
+              <div className="brand">
+                <b>Palco</b>
+                <span>Rock ao vivo</span>
+              </div>
+              <div className="tabs">
+                <button
+                  type="button"
+                  className={screen === "menu" ? "active" : ""}
+                  onClick={() => show("menu")}
+                >
+                  {ui.solo}
+                </button>
+                <button
+                  type="button"
+                  className={screen === "mp" ? "active" : ""}
+                  onClick={() =>
+                    show(
+                      mp.room?.state === "results" && mp.results.length
+                        ? "mpResults"
+                        : "mp",
+                    )
+                  }
+                >
+                  {ui.multiplayer}
+                </button>
+              </div>
+              {screen === "menu" ? (
+                <Menu
+                  settings={settings}
+                  library={library}
+                  ready={!!runtime}
+                  start={start}
+                  status={
+                    previewError
+                      ? { message: previewError, error: true }
+                      : status
+                  }
+                  setStatus={setStatus}
+                />
+              ) : (
+                <Lobby
+                  previewError={previewError}
+                  mp={mp}
+                  name={settings.mpName}
+                  library={library}
+                />
+              )}
+            </div>
+          </div>
+        ) : screen === "results" && result ? (
+          <SoloResults
+            result={result.run}
+            title={result.title}
+            difficulty={result.difficulty}
+            again={() => start(result.run.mode)}
+            back={() => show("menu")}
+            applyTiming={(ms) =>
+              updateSettings({
+                audioLatencyMs: settings.audioLatencyMs + ms,
+              })
+            }
+          />
+        ) : screen === "mpResults" ? (
+          <Ranking mp={mp} back={() => show("mp")} />
+        ) : screen === "calibration" && runtime ? (
+          <Calibration
+            audio={runtime.audio}
+            settings={settings}
+            back={() => show("menu")}
+          />
+        ) : null}
+      </section>
+      <Sidebar
+        audio={runtime?.audio ?? null}
+        settings={settings}
+        calibrate={
+          screen === "menu" && runtime ? () => show("calibration") : null
+        }
+      />
+    </div>
+  );
+}

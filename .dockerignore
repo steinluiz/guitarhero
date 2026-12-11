@@ -1,0 +1,7 @@
+.git
+**/node_modules
+**/dist
+**/playwright-report
+**/playwright/.cache
+**/blob-report
+**/test-results

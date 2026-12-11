@@ -1,0 +1,83 @@
+import { chartId, DIFFICULTIES, parseMidiFile } from "@gh/charts";
+import type { Chart, Difficulty } from "@gh/engine";
+import {
+  type CustomChartUpload,
+  MAX_MESSAGE_BYTES,
+  type Song,
+} from "@gh/protocol";
+import { SONGS } from "../../../song-catalog.ts";
+
+export interface PreparedChart {
+  readonly chart: Chart;
+  readonly chartId: string;
+}
+
+export interface RoomSong {
+  readonly song: Song;
+  readonly charts: Readonly<Partial<Record<Difficulty, PreparedChart>>>;
+}
+
+async function prepareCharts(
+  charts: Readonly<Partial<Record<Difficulty, Chart>>>,
+) {
+  const prepared: Partial<Record<Difficulty, PreparedChart>> = {};
+  await Promise.all(
+    DIFFICULTIES.map(async ({ id }) => {
+      const chart = charts[id];
+      if (chart?.notes.length)
+        prepared[id] = { chart, chartId: await chartId(chart) };
+    }),
+  );
+  return prepared;
+}
+
+export async function loadCatalog(
+  assets: URL,
+): Promise<ReadonlyMap<string, RoomSong>> {
+  const entries = await Promise.all(
+    SONGS.map(
+      async ({ id, title, artist, cover, videoId, offsetMs, chart }) => {
+        const { charts } = parseMidiFile(
+          await Bun.file(new URL(chart.slice(1), assets)).arrayBuffer(),
+        );
+        return [
+          id,
+          {
+            song: {
+              id,
+              title,
+              artist,
+              cover,
+              videoId,
+              offsetMs,
+              custom: false,
+            },
+            charts: await prepareCharts(charts),
+          },
+        ] as const;
+      },
+    ),
+  );
+  return new Map(entries);
+}
+
+export async function prepareCustomSong(
+  upload: CustomChartUpload,
+): Promise<RoomSong> {
+  const { charts, ...metadata } = upload;
+  return {
+    song: { ...metadata, id: "custom", custom: true },
+    charts: await prepareCharts(charts),
+  };
+}
+
+export function customChartBytes({ charts }: CustomChartUpload): number | null {
+  let total = 0;
+  for (const chart of Object.values(charts)) {
+    const bytes = Buffer.byteLength(JSON.stringify(chart));
+    // Leave room for metadata in the load frame.
+    if (bytes > MAX_MESSAGE_BYTES - 1024) return null;
+    total += bytes;
+  }
+  return total;
+}
