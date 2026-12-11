@@ -35,13 +35,13 @@ export const START_DELAY_MS = 4_000;
 export const SCORE_INTERVAL_MS = 250;
 export const SEAT_HOLD_MS = 60_000;
 export const MATCH_FINISH_ALLOWANCE_MS = LOAD_TIMEOUT_MS + SEAT_HOLD_MS;
-export const INPUT_HISTORY_TOLERANCE_MS = 5000;
+export const INPUT_HISTORY_TOLERANCE_MS = 30_000;
 export const RESUME_CATCH_UP_MS = 5000;
+export const INPUT_LEAD_TOLERANCE_MS = 3_000;
+export const INPUT_BURST = 128;
 
-const INPUT_LEAD_TOLERANCE_MS = 750;
 const SCORE_PROJECTION_ALLOWANCE_MS = 500;
-const INPUTS_PER_MS = 0.08;
-const INPUT_BURST = 48;
+const INPUTS_PER_MS = 0.2;
 
 interface InputBatch {
   readonly seq: number;
@@ -130,6 +130,7 @@ export type RoomEffect =
       readonly type: "send";
       readonly id: string;
       readonly message: ServerMessage;
+      readonly reason?: string;
     }
   | { readonly type: "broadcast"; readonly message: ServerMessage }
   | {
@@ -323,14 +324,18 @@ function rejectInputs(
   player: Seat,
   seq: number,
   retryAfterMs: number | null,
+  reason?: string,
 ): RoomTransition {
-  const response = send(player.id, {
-    type: "inputsRejected",
-    seq,
-    expectedSeq: (player.batch?.seq ?? -1) + 1,
-    retryAfterMs,
-    message: retryAfterMs === null ? INPUT_REJECTED : INPUT_RETRY,
-  });
+  const response: RoomEffect = {
+    ...send(player.id, {
+      type: "inputsRejected",
+      seq,
+      expectedSeq: (player.batch?.seq ?? -1) + 1,
+      retryAfterMs,
+      message: retryAfterMs === null ? INPUT_REJECTED : INPUT_RETRY,
+    }),
+    ...(retryAfterMs === null && reason ? { reason } : {}),
+  };
   if (
     retryAfterMs === null &&
     (room.state === "playing" || room.state === "loading") &&
@@ -352,15 +357,27 @@ function scoreInputs(
   if (room.state === "loading")
     return rejectInputs(room, player, message.seq, 250);
   if (room.state !== "playing" || !room.match || room.startAt === null)
-    return rejectInputs(room, player, message.seq, null);
+    return rejectInputs(
+      room,
+      player,
+      message.seq,
+      null,
+      `not-playing state=${room.state}`,
+    );
   const last = player.batch;
   if (last && message.seq <= last.seq)
     return { room, effects: [send(player.id, { type: "ack", seq: last.seq })] };
   if (player.finished || message.seq !== (last?.seq ?? -1) + 1)
-    return rejectInputs(room, player, message.seq, null);
+    return rejectInputs(
+      room,
+      player,
+      message.seq,
+      null,
+      `bad-seq finished=${player.finished} seq=${message.seq} expected=${(last?.seq ?? -1) + 1}`,
+    );
 
   const offset = room.match.wire.song.offsetMs;
-  const minTime = -COUNTDOWN_MS - offset - INPUT_LEAD_TOLERANCE_MS;
+  const minTime = -COUNTDOWN_MS - offset - INPUT_HISTORY_TOLERANCE_MS;
   const elapsed = elapsedSongTime(room, room.match, now);
   const maxTime = Math.min(
     room.match.endTime,
@@ -373,15 +390,50 @@ function scoreInputs(
       : Math.max(player.watermark, elapsed) - INPUT_HISTORY_TOLERANCE_MS;
   const total = (last?.total ?? 0) + message.events.length;
   if (total > MAX_REPLAY_EVENTS)
-    return rejectInputs(room, player, message.seq, null);
+    return rejectInputs(
+      room,
+      player,
+      message.seq,
+      null,
+      `max-events total=${total}`,
+    );
   let previousTime = last?.events.at(-1)?.t ?? minTime;
   let credit = last?.credit ?? INPUT_BURST;
   for (const { t } of message.events) {
-    if (t < previousTime || t < historyStart || t > maxTime)
-      return rejectInputs(room, player, message.seq, null);
+    if (t < previousTime)
+      return rejectInputs(
+        room,
+        player,
+        message.seq,
+        null,
+        `non-monotonic t=${t} prev=${previousTime}`,
+      );
+    if (t < historyStart)
+      return rejectInputs(
+        room,
+        player,
+        message.seq,
+        null,
+        `behind-history t=${t} historyStart=${Math.round(historyStart)} elapsed=${Math.round(elapsed)}`,
+      );
+    if (t > maxTime)
+      return rejectInputs(
+        room,
+        player,
+        message.seq,
+        null,
+        `ahead-of-time t=${t} maxTime=${Math.round(maxTime)} elapsed=${Math.round(elapsed)} endTime=${room.match.endTime}`,
+      );
     credit =
       Math.min(INPUT_BURST, credit + (t - previousTime) * INPUTS_PER_MS) - 1;
-    if (credit < 0) return rejectInputs(room, player, message.seq, null);
+    if (credit < 0)
+      return rejectInputs(
+        room,
+        player,
+        message.seq,
+        null,
+        `rate-limit t=${t} batch=${message.events.length}`,
+      );
     previousTime = t;
   }
   if (previousTime > elapsed)
@@ -804,7 +856,7 @@ export const RoomActor = {
         break;
       case "invalidInputs":
         if (player.presence.kind === "connected")
-          return rejectInputs(room, player, action.seq, null);
+          return rejectInputs(room, player, action.seq, null, "invalid-schema");
         break;
       case "scored": {
         const next = replaceSeat(room, { ...player, stats: action.stats });

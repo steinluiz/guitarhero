@@ -36,20 +36,15 @@ for (const [offset, hits] of [
   });
 }
 
-test("oldest eligible note wins, each chord lane counts and empty presses carry no penalty", () => {
+test("oldest eligible note wins and each chord lane counts", () => {
   const chart = normalizeChart({
     notes: [...notesAt(1000, 1100), { t: 1100, lane: 2, len: 0 }],
   });
   const engine = new Engine(chart);
-  const events = engine.processUpTo(1200, [
-    ...tap(1100),
-    ...tap(1100, 2),
-    ...tap(1130, 4),
-  ]);
+  const events = engine.processUpTo(1200, [...tap(1100), ...tap(1100, 2)]);
   expect(events).toEqual([
     { type: "hit", t: 1100, noteIndex: 0, lane: 0 },
     { type: "hit", t: 1100, noteIndex: 2, lane: 2 },
-    { type: "overstrum", t: 1130, lane: 4 },
   ]);
   expect(engine.stats).toMatchObject({
     score: 100,
@@ -62,6 +57,63 @@ test("oldest eligible note wins, each chord lane counts and empty presses carry 
     { type: "miss", t: 1220, noteIndex: 1, lane: 0 },
   ]);
   expect(engine.stats).toMatchObject({ combo: 0, maxCombo: 2, misses: 1 });
+});
+
+test("an empty press breaks the combo without counting as a missed note", () => {
+  const chart = normalizeChart({ notes: notesAt(1000, 1100, 2000) });
+  const engine = new Engine(chart);
+  const events = engine.processUpTo(1500, [
+    ...tap(1000),
+    ...tap(1100),
+    ...tap(1500, 4),
+  ]);
+  expect(events.at(-1)).toEqual({ type: "overstrum", t: 1500, lane: 4 });
+  expect(engine.stats).toMatchObject({
+    hits: 2,
+    combo: 0,
+    maxCombo: 2,
+    misses: 0,
+  });
+  for (const input of tap(2000)) engine.queue(input);
+  engine.update(2000);
+  expect(engine.stats).toMatchObject({ combo: 1, score: 150 });
+});
+
+test("spamming every lane cannot keep a combo alive", () => {
+  const chart = normalizeChart({ notes: notesAt(1000, 2000, 3000) });
+  const engine = new Engine(chart);
+  const spam: Input[] = [];
+  for (let t = 500; t <= 3200; t += 50)
+    for (const lane of [0, 1, 2, 3, 4] as const) spam.push(...tap(t, lane));
+  engine.processUpTo(3500, spam);
+  expect(engine.stats.hits).toBe(3);
+  expect(engine.stats.combo).toBe(0);
+  expect(engine.stats.maxCombo).toBe(1);
+});
+
+test("an empty press during a sustain commits prior points before dropping the multiplier", () => {
+  const warmup = Array.from({ length: 10 }, (_, i) => i * 100);
+  const chart = normalizeChart({
+    notes: [...notesAt(...warmup), { t: 1000, lane: 0, len: 1000 }],
+  });
+  const engine = new Engine(chart);
+  // 9 notes at 1x (450) + 10th note at 2x (100) + sustain onset at 2x (100) = 650.
+  engine.processUpTo(1500, [
+    ...warmup.flatMap((t) => tap(t)),
+    { t: 1000, lane: 0, kind: "down" },
+    ...tap(1500, 1),
+  ]);
+  // First 500 ms of sustain accrued at 2x (+30) before the empty press dropped combo to 0.
+  expect(engine.stats).toMatchObject({
+    score: 680,
+    combo: 0,
+    maxCombo: 11,
+    multiplier: 1,
+    misses: 0,
+  });
+  // Remaining 500 ms of sustain accrues at 1x (+15).
+  engine.update(2000);
+  expect(engine.stats.score).toBe(695);
 });
 
 test("sustain accrues within the note tail and stops at release", () => {
@@ -229,6 +281,9 @@ test("versioned replay round-trips and supports reset, seek and continued proces
   expect(decoded).toEqual(replay);
   expect(() =>
     parseReplay(JSON.stringify({ ...replay, formatVersion: 999 })),
+  ).toThrow("Unsupported");
+  expect(() =>
+    parseReplay(JSON.stringify({ ...replay, engineVersion: "1.1.0" })),
   ).toThrow("Unsupported");
   expect(() =>
     createReplay(replay.chartId, params, [...tap(500), ...tap(0)]),

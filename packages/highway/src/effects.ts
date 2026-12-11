@@ -114,7 +114,10 @@ export class Effects {
   push(events: readonly EngineEvent[], now: number) {
     for (const e of events) {
       if (e.type === "miss") itemAt(this.lanes, e.lane).missAt = now;
-      else if (e.type === "overstrum") this.overstrumAt = now;
+      else if (e.type === "overstrum") {
+        itemAt(this.lanes, e.lane).missAt = now;
+        this.overstrumAt = now;
+      }
       else if (e.type === "hit") {
         itemAt(this.lanes, e.lane).hitAt = now;
         const slot = itemAt(this.hits, this.pending++ % this.hits.length);

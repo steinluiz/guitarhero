@@ -368,7 +368,10 @@ export class Engine {
       if (note.starPhrase !== null) this.hitPhrase(t, note.starPhrase);
       return;
     }
-    // Empty presses are reported for presentation and carry no combo penalty.
+    // An empty press breaks the combo, so mashing every lane cannot keep a
+    // streak alive. It is not a missed note: accuracy and misses stay as is.
+    this.commitScore(t);
+    this.timeline.combo = 0;
     this.emit({ type: "overstrum", t, lane });
   }
 
