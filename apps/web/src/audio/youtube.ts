@@ -1,7 +1,15 @@
 import { embedDenied, invalidVideo, playerError } from "../i18n/pt-BR.ts";
 import type { AudioSample, AudioSource, AudioState } from "./source.ts";
 
-interface YouTubePlayer {
+export interface YouTubePlayer {
+  addEventListener(
+    name: string,
+    handler: (event: { data?: unknown }) => void,
+  ): void;
+  removeEventListener(
+    name: string,
+    handler: (event: { data?: unknown }) => void,
+  ): void;
   cueVideoById(id: string): void;
   playVideo(): void;
   pauseVideo(): void;
@@ -107,6 +115,11 @@ export class YouTubeSource implements AudioSource<string> {
   /** The UI supplies a visible container with no overlay. */
   constructor(container: HTMLElement | string) {
     this.container = container;
+  }
+
+  /** Raw IFrame API getters are sampled by the opt-in clock measurement harness. */
+  get diagnosticPlayer() {
+    return this.player;
   }
 
   async load(input: string): Promise<void> {
