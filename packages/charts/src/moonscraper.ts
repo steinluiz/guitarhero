@@ -2,6 +2,9 @@ import type { Chart, Difficulty, Lane, Note, StarPhrase } from "@gh/engine";
 import { DIFFICULTIES, normalizeChart, type ParsedCharts } from "./model.ts";
 import { makeTiming, type TickTempo } from "./timing.ts";
 
+const MAX_CHART_FILE_BYTES = 16 * 1024 * 1024;
+const WHITESPACE = /\s/;
+
 function tick(value: string | undefined): number {
   const number = Number(value);
   if (!Number.isSafeInteger(number) || number < 0)
@@ -10,16 +13,41 @@ function tick(value: string | undefined): number {
 }
 
 export function parseChartFile(text: string): ParsedCharts {
+  if (
+    text.length > MAX_CHART_FILE_BYTES ||
+    new TextEncoder().encode(text).byteLength > MAX_CHART_FILE_BYTES
+  )
+    throw new RangeError("O arquivo .chart é grande demais.");
+
   const sections = new Map<string, string[]>();
-  for (const [, name, body] of text.matchAll(/\[([^\]]+)\]\s*\{([^}]*)\}/g)) {
-    if (name !== undefined && body !== undefined) {
-      sections.set(
-        name.trim(),
-        body
-          .split(/\r?\n/)
-          .map((line) => line.trim())
-          .filter(Boolean),
-      );
+  let headerStart = -1;
+  let header: string | null = null;
+  let bodyStart = -1;
+  for (let index = 0; index < text.length; index++) {
+    const character = text.charAt(index);
+    if (bodyStart >= 0) {
+      if (character !== "}") continue;
+      if (header !== null)
+        sections.set(
+          header,
+          text
+            .slice(bodyStart, index)
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .filter(Boolean),
+        );
+      bodyStart = -1;
+      header = null;
+    } else if (character === "[") {
+      header = null;
+      headerStart = index + 1;
+    } else if (headerStart >= 0 && character === "]") {
+      header = text.slice(headerStart, index).trim();
+      headerStart = -1;
+    } else if (header !== null && character === "{") {
+      bodyStart = index + 1;
+    } else if (header !== null && !WHITESPACE.test(character)) {
+      header = null;
     }
   }
   const metadata = new Map<string, string>();

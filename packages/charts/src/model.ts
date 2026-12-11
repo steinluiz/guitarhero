@@ -1,4 +1,5 @@
 import type { Chart, Difficulty, Lane, Note } from "@gh/engine";
+import { sha256 } from "./sha256.ts";
 
 export const DIFFICULTIES = [
   { id: "easy", label: "Fácil", chartSection: "EasySingle" },
@@ -95,12 +96,12 @@ export function normalizeLegacyNotes(notes: readonly unknown[]): Note[] {
 
 /** Lowercase hex SHA-256 of the UTF-8 canonical chart JSON. */
 export async function chartId(chart: ChartInput): Promise<string> {
-  const json = JSON.stringify(normalizeChart(chart));
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(json),
+  const bytes = new TextEncoder().encode(JSON.stringify(normalizeChart(chart)));
+  const subtle = globalThis.crypto?.subtle;
+  const digest = subtle
+    ? new Uint8Array(await subtle.digest("SHA-256", bytes))
+    : sha256(bytes);
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join(
+    "",
   );
-  return Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
 }
