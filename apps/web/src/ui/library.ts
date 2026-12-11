@@ -114,7 +114,7 @@ export function useLibrary(s: Settings) {
   const loaded = official?.id === song.id ? official : null;
   function recording(videoId: string, diff: Difficulty) {
     return (
-      recordings[videoId + ":" + diff] ?? storage.loadRecorded(videoId, diff)
+      recordings[`${videoId}:${diff}`] ?? storage.loadRecorded(videoId, diff)
     );
   }
   const recorded = song.videoId ? recording(song.videoId, s.difficulty) : null;
@@ -145,7 +145,7 @@ export function useLibrary(s: Settings) {
         sections: [],
       };
       storage.saveRecorded(video, diff, chart);
-      setRecordings((prev) => ({ ...prev, [video + ":" + diff]: chart }));
+      setRecordings((prev) => ({ ...prev, [`${video}:${diff}`]: chart }));
     },
     customUpload() {
       const videoId = parseVideoId(s.customUrl);

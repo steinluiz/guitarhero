@@ -23,8 +23,19 @@ export function Stage({
     let runtime: Runtime | undefined;
     let removeHarness: (() => void) | undefined;
     async function initialize(canvas: HTMLCanvasElement) {
-      const { createHighway } = await import("@gh/highway");
-      const highway = await createHighway({ canvas });
+      const { createHighway, HighwayUnsupportedError } = await import(
+        "@gh/highway"
+      );
+      const highway = await createHighway({ canvas }).catch(
+        (error: unknown) => {
+          if (error instanceof HighwayUnsupportedError) {
+            if (!disposed) onError(error.message);
+            return null;
+          }
+          throw error;
+        },
+      );
+      if (!highway) return;
       if (disposed) {
         highway.destroy();
         return;

@@ -1,3 +1,12 @@
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2")
+    format("woff2");
+}
+
 :root {
   --bg: #0b0b12;
   --panel: rgba(20, 20, 32, 0.94);
@@ -223,10 +232,6 @@ input[type="range"] {
   flex-wrap: wrap;
 }
 
-.segmented button {
-  flex: 1 1 0;
-}
-
 button,
 .button {
   appearance: none;
@@ -246,9 +251,8 @@ button,
   white-space: nowrap;
 }
 
-button:hover:not(:disabled),
-.button:hover {
-  background: rgba(255, 255, 255, 0.12);
+.segmented button {
+  flex: 1 1 0;
 }
 
 button:disabled {
@@ -335,10 +339,6 @@ button.primary:hover:not(:disabled) {
   .stage {
     height: 75vh;
   }
-}
-
-[hidden] {
-  display: none !important;
 }
 
 /* --- Menu com lista de músicas --- */
@@ -691,6 +691,11 @@ button.ghost {
   .room {
     grid-template-columns: 1fr;
   }
+}
+
+button:hover:not(:disabled),
+.button:hover {
+  background: rgba(255, 255, 255, 0.12);
 }
 
 /* Dificuldade escolhida pelo dono: os outros veem a escolha, mas não mudam. */
