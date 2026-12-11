@@ -18,11 +18,20 @@
     "apps/server": {
       "name": "@gh/server",
       "version": "0.0.0",
+      "dependencies": {
+        "@gh/charts": "workspace:*",
+        "@gh/engine": "workspace:*",
+        "@gh/protocol": "workspace:*",
+      },
     },
     "apps/web": {
       "name": "@gh/web",
       "version": "0.0.0",
       "dependencies": {
+        "@gh/charts": "workspace:*",
+        "@gh/engine": "workspace:*",
+        "@gh/highway": "workspace:*",
+        "@gh/protocol": "workspace:*",
         "react": "19.3.1",
         "react-dom": "19.3.1",
       },

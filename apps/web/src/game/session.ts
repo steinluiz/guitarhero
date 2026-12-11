@@ -1,0 +1,687 @@
+import { exportJsonChart } from "@gh/charts";
+import {
+  type Chart,
+  COUNTDOWN_MS,
+  type Difficulty,
+  Engine,
+  type Input,
+  type Lane,
+  type Note,
+  RECORD_SUSTAIN_THRESHOLD_MS,
+  type ReplayOffsets,
+  type Stats,
+} from "@gh/engine";
+import type {
+  Highway,
+  HighwayFrame,
+  HighwayPhase,
+  ScoreboardEntry,
+} from "@gh/highway";
+import type { AudioSource } from "../audio/source.ts";
+import { GamepadAdapter } from "../input/gamepad.ts";
+import { KeyboardAdapter } from "../input/keyboard.ts";
+import { SongClock } from "./song-clock.ts";
+
+const LOAD_RETRY_MS = 1000;
+const LATE_START_MS = 200;
+const SNAPSHOT_INTERVAL_MS = 250;
+const LANES = [0, 1, 2, 3, 4] as const;
+const EMPTY_CHART: Chart = {
+  notes: [],
+  beats: [],
+  starPhrases: [],
+  tempoMap: [],
+  sections: [],
+};
+const NO_GAMEPADS: readonly Gamepad[] = [];
+
+type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+type GameMode = HighwayFrame["mode"];
+
+export interface FrameScheduler {
+  now(): number;
+  request(callback: FrameRequestCallback): number;
+  cancel(handle: number): void;
+}
+
+const browserFrames: FrameScheduler = {
+  now: () => performance.now(),
+  request: (callback) => requestAnimationFrame(callback),
+  cancel: (handle) => cancelAnimationFrame(handle),
+};
+
+export interface GameSessionOptions {
+  readonly audio: AudioSource;
+  readonly highway: Highway;
+  readonly canvas?: HTMLCanvasElement;
+  readonly keyboardTarget?: EventTarget;
+  readonly frames?: FrameScheduler;
+  readonly gamepads?: () => ArrayLike<Gamepad | null>;
+  readonly clock?: SongClock;
+}
+
+export interface MultiplayerGameHooks {
+  readonly onReady: () => void;
+  readonly onInput: (input: Input) => void;
+  /** Return false to keep playing after Esc. */
+  readonly onQuit?: () => boolean;
+  readonly scoreboard?: (stats: Stats) => readonly ScoreboardEntry[] | null;
+}
+
+export interface StartGameOptions {
+  readonly mode: GameMode;
+  readonly chart?: Chart;
+  readonly difficulty?: Difficulty;
+  readonly offsets?: Partial<ReplayOffsets>;
+  readonly lookaheadMs?: number;
+  readonly adjustableOffset?: boolean;
+  readonly videoId?: string;
+  readonly onEnd?: (result: GameResult) => void;
+  readonly onPause?: () => void;
+  readonly onOffsetChange?: (offsetMs: number) => void;
+  readonly multiplayer?: MultiplayerGameHooks;
+}
+
+export interface GameResult {
+  readonly mode: GameMode;
+  readonly stats: Stats;
+  readonly recorded: readonly Note[];
+  readonly quit: boolean;
+}
+
+export interface GameSnapshot {
+  readonly phase: HighwayPhase;
+  readonly mode: GameMode;
+  readonly stats: Stats;
+  readonly recordedCount: number;
+}
+
+export interface RestoreGameOptions {
+  readonly startAt: number;
+  readonly ackedInputs: readonly Input[];
+  readonly pendingInputs?: readonly Input[];
+}
+
+export class GameSession {
+  readonly clock: SongClock;
+  private readonly audio: AudioSource;
+  private readonly highway: Highway;
+  private readonly canvas: HTMLCanvasElement | undefined;
+  private readonly keyboardTarget: EventTarget | undefined;
+  private readonly frames: FrameScheduler;
+  private readonly pads: () => ArrayLike<Gamepad | null>;
+  private readonly keyboard: KeyboardAdapter;
+  private readonly gamepad: GamepadAdapter;
+  private readonly frameState: Mutable<HighwayFrame>;
+  private readonly physical = [0, 0, 0, 0, 0];
+  private readonly held = [false, false, false, false, false];
+  private readonly recordStarts: (number | null)[] = [
+    null,
+    null,
+    null,
+    null,
+    null,
+  ];
+  private readonly queued: Input[] = [];
+  private readonly subscribers = new Set<() => void>();
+  private engine = new Engine(EMPTY_CHART);
+  private settings: StartGameOptions = { mode: "play" };
+  private offsets: ReplayOffsets = { chart: 0, audio: 0, input: 0, visual: 0 };
+  private phaseValue: HighwayPhase = "idle";
+  private phaseBeforePause: HighwayPhase = "idle";
+  private chart: Chart = EMPTY_CHART;
+  private recorded: Note[] = [];
+  private snapshot: GameSnapshot;
+  private lastSnapshot = -Infinity;
+  private handle: number | null = null;
+  private resizeObserver: ResizeObserver | null = null;
+  private destroyed = false;
+  private loadingSince = 0;
+  private lastPlayAttempt = 0;
+  private countdownEnd = 0;
+  private pendingStart: number | null = null;
+  private pendingRestore: RestoreGameOptions | null = null;
+  private waiting = true;
+
+  constructor(options: GameSessionOptions) {
+    this.audio = options.audio;
+    this.highway = options.highway;
+    this.canvas = options.canvas;
+    this.keyboardTarget =
+      options.keyboardTarget ??
+      (typeof window === "undefined" ? undefined : window);
+    this.frames = options.frames ?? browserFrames;
+    this.pads =
+      options.gamepads ??
+      (() => globalThis.navigator?.getGamepads?.() ?? NO_GAMEPADS);
+    this.clock = options.clock ?? new SongClock();
+    this.keyboard = new KeyboardAdapter(
+      (perf) => this.clock.inputTime(perf),
+      (input) => this.receive(input, 1),
+    );
+    this.gamepad = new GamepadAdapter(
+      (perf) => this.clock.inputTime(perf),
+      (input) => this.receive(input, 2),
+    );
+    this.frameState = {
+      nowMs: 0,
+      songTimeMs: 0,
+      lookaheadMs: 1200,
+      phase: "idle",
+      mode: "play",
+      notes: [],
+      phrases: [],
+      beats: [],
+      sections: [],
+      heldLanes: this.held,
+      stats: this.engine.stats,
+      progress: 0,
+      countdownRemainingMs: 0,
+      loadingElapsedMs: 0,
+      offsetLabelMs: null,
+      recordedCount: 0,
+      scoreboard: null,
+    };
+    this.snapshot = {
+      phase: this.phase,
+      mode: "play",
+      stats: this.frameState.stats,
+      recordedCount: 0,
+    };
+    this.canvas?.addEventListener("click", this.retryLoading);
+    if (this.canvas && typeof ResizeObserver !== "undefined") {
+      this.resizeObserver = new ResizeObserver((entries) => {
+        const size = entries[0]?.contentRect;
+        if (size) this.resize(size.width, size.height);
+      });
+      this.resizeObserver.observe(this.canvas);
+    }
+    this.handle = this.frames.request(this.frame);
+  }
+
+  get phase(): HighwayPhase {
+    return this.phaseValue;
+  }
+
+  get stats(): Stats {
+    return this.engine.stats;
+  }
+
+  readonly getSnapshot = (): GameSnapshot => this.snapshot;
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.subscribers.add(listener);
+    return () => this.subscribers.delete(listener);
+  };
+
+  resize(width: number, height: number): void {
+    this.highway.resize(width, height);
+  }
+
+  /** Start after the caller has loaded the AudioSource. */
+  start(options: StartGameOptions): void {
+    if (this.destroyed) return;
+    if (this.phase !== "idle" && this.phase !== "ended") this.stop();
+    this.settings = options;
+    this.chart =
+      options.mode === "record"
+        ? { ...(options.chart ?? EMPTY_CHART), notes: [], starPhrases: [] }
+        : (options.chart ?? EMPTY_CHART);
+    this.offsets = {
+      chart: 0,
+      audio: 0,
+      input: 0,
+      visual: 0,
+      ...options.offsets,
+    };
+    this.clock.configureOffsets(this.offsets);
+    this.engine = new Engine(this.chart, {
+      difficulty: options.difficulty ?? "expert",
+      offsets: this.offsets,
+    });
+    this.recorded = [];
+    this.recordStarts.fill(null);
+    this.queued.length = 0;
+    this.sentInputs.length = 0;
+    this.lastInputTime = -COUNTDOWN_MS - this.offsets.chart;
+    this.engaged.fill(false);
+    this.pendingStart = null;
+    this.pendingRestore = null;
+    this.clearHeld();
+    if (this.keyboardTarget) {
+      this.keyboard.attach(this.keyboardTarget);
+      this.keyboardTarget.addEventListener("keydown", this.control);
+    }
+    this.beginWarmup(this.frames.now());
+  }
+
+  private beginWarmup(now: number): void {
+    this.phaseValue = "loading";
+    this.loadingSince = this.lastPlayAttempt = now;
+    this.waiting = true;
+    this.clock.reset(now, -COUNTDOWN_MS);
+    this.audio.warmUp();
+  }
+
+  readonly retryLoading = (): void => {
+    if (this.phase !== "loading") return;
+    this.lastPlayAttempt = this.frames.now();
+    this.audio.setMuted(true);
+    this.audio.play();
+  };
+
+  private beginCountdown(end: number, leadIn: boolean): void {
+    this.phaseValue = "countdown";
+    this.countdownEnd = end;
+    this.waiting = !leadIn || this.settings.mode === "record";
+    if (leadIn) this.clock.countIn(end, COUNTDOWN_MS);
+  }
+
+  /** Schedule a server start converted to the local performance.now() timeline. */
+  startAt(perfMs: number): void {
+    if (this.pendingStart === perfMs) return;
+    this.pendingStart = perfMs;
+    if (this.phase === "ready" || this.phase === "countdown")
+      this.beginMatchCountdown(this.frames.now());
+  }
+
+  private beginMatchCountdown(now: number): void {
+    if (this.pendingStart !== null && now >= this.pendingStart - COUNTDOWN_MS) {
+      this.beginCountdown(this.pendingStart, true);
+    }
+  }
+
+  /** Rebuild from the server-acked prefix and this client's buffered suffix, then seek. */
+  restore(options: RestoreGameOptions): void {
+    if (
+      !this.settings.multiplayer ||
+      this.phase === "idle" ||
+      this.phase === "ended"
+    )
+      return;
+    if (this.phase === "loading") {
+      this.pendingRestore = options;
+      return;
+    }
+    this.applyRestore(options, this.frames.now());
+  }
+
+  private applyRestore(options: RestoreGameOptions, now: number): void {
+    const sourceTime = Math.max(-COUNTDOWN_MS, now - options.startAt);
+    const preStart = sourceTime < 0;
+    this.pendingStart = options.startAt;
+    const sentCount = this.sentInputs.length;
+    this.drainInputs();
+    const newInputs = this.sentInputs.slice(sentCount);
+    this.audio.pause();
+    this.audio.seek(Math.max(0, sourceTime));
+    this.clock.reset(now, sourceTime);
+    const inputs = [
+      ...options.ackedInputs,
+      ...(options.pendingInputs ?? []),
+      ...newInputs,
+    ];
+    const through = Math.min(
+      this.engine.endTime,
+      this.clock.songTime(now) - Math.max(0, this.offsets.input),
+    );
+    this.engine.processUpTo(through, inputs);
+    this.sentInputs.length = 0;
+    for (const input of inputs) this.sentInputs.push(input);
+    this.lastInputTime = inputs.at(-1)?.t ?? -COUNTDOWN_MS - this.offsets.chart;
+    for (const lane of LANES)
+      this.engaged[lane] = this.engine.heldLanes[lane] ?? false;
+    if (preStart) {
+      this.phaseValue = "ready";
+      this.beginMatchCountdown(now);
+    } else {
+      this.phaseValue = "starting";
+      this.waiting = true;
+      this.audio.play();
+    }
+  }
+
+  pause(): void {
+    if (
+      this.settings.multiplayer ||
+      this.phase === "idle" ||
+      this.phase === "paused" ||
+      this.phase === "ended"
+    )
+      return;
+    const now = this.frames.now();
+    this.phaseBeforePause = this.phase;
+    this.releaseHeld(now);
+    this.drainInputs();
+    this.updateEngine(this.clock.inputTime(now), now);
+    this.clock.pause(now);
+    this.waiting = true;
+    this.audio.pause();
+    this.audio.setMuted(false);
+    this.phaseValue = "paused";
+    this.settings.onPause?.();
+  }
+
+  resume(): void {
+    if (this.phase !== "paused") return;
+    const now = this.frames.now();
+    if (this.phaseBeforePause === "loading") this.beginWarmup(now);
+    else this.beginCountdown(now + COUNTDOWN_MS, false);
+  }
+
+  stop(): void {
+    this.pendingRestore = null;
+    this.queued.length = 0;
+    this.audio.pause();
+    this.audio.setMuted(false);
+    this.keyboard.detach();
+    this.keyboardTarget?.removeEventListener("keydown", this.control);
+    this.clearHeld();
+    this.phaseValue = "idle";
+    this.waiting = true;
+  }
+
+  finish(): void {
+    this.complete(false);
+  }
+
+  exportRecording(): string {
+    return exportJsonChart(
+      {
+        notes: [...this.recorded].sort((a, b) => a.t - b.t || a.lane - b.lane),
+      },
+      {
+        difficulty: this.settings.difficulty ?? "expert",
+        offsetMs: this.offsets.chart,
+        ...(this.settings.videoId ? { videoId: this.settings.videoId } : {}),
+      },
+    );
+  }
+
+  destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    if (this.handle !== null) this.frames.cancel(this.handle);
+    this.stop();
+    this.canvas?.removeEventListener("click", this.retryLoading);
+    this.resizeObserver?.disconnect();
+    this.subscribers.clear();
+    this.audio.destroy();
+    this.highway.destroy();
+  }
+
+  private complete(quit: boolean): void {
+    if (this.phase === "idle" || this.phase === "ended") return;
+    const now = this.frames.now();
+    this.drainInputs();
+    if (this.settings.mode === "record") {
+      for (const lane of LANES) this.finishNote(lane, null);
+      this.recorded.sort((a, b) => a.t - b.t || a.lane - b.lane);
+    } else {
+      const current = this.clock.songTime(now);
+      // A multiplayer natural finish uses the same canonical cutoff as the server.
+      const through = quit
+        ? this.lastInputTime
+        : this.settings.multiplayer
+          ? this.engine.endTime
+          : Math.min(current, this.engine.endTime);
+      if (quit && through < this.engine.time)
+        this.engine.processUpTo(through, this.sentInputs);
+      else this.updateEngine(Math.max(this.engine.time, through), now);
+    }
+    const result = {
+      mode: this.settings.mode,
+      stats: this.engine.stats,
+      recorded: this.recorded,
+      quit,
+    };
+    this.stop();
+    this.phaseValue = "ended";
+    this.settings.onEnd?.(result);
+  }
+
+  private readonly sentInputs: Input[] = [];
+  private lastInputTime = 0;
+
+  private receive(input: Input, device: number): void {
+    if (
+      this.phase === "idle" ||
+      this.phase === "paused" ||
+      this.phase === "ended"
+    )
+      return;
+    if (input.kind !== "power") {
+      const old = this.physical[input.lane] ?? 0;
+      const next = input.kind === "down" ? old | device : old & ~device;
+      this.physical[input.lane] = next;
+      this.held[input.lane] = next !== 0;
+      if ((old === 0) === (next === 0)) return;
+      if (input.kind === "down")
+        this.highway.pressLane(input.lane, this.frames.now());
+    }
+    if (this.settings.mode === "record") {
+      if (input.kind === "down" && !this.waiting) this.queued.push(input);
+      if (input.kind === "up") this.queued.push(input);
+    } else if (
+      !this.waiting ||
+      (input.kind === "up" && this.engaged[input.lane])
+    ) {
+      this.queued.push(input);
+    }
+  }
+
+  private readonly engaged = [false, false, false, false, false];
+
+  private clearHeld(): void {
+    this.physical.fill(0);
+    this.held.fill(false);
+    this.keyboard.reset();
+    this.gamepad.reset();
+  }
+
+  private releaseHeld(now: number): void {
+    const t = this.clock.inputTime(now);
+    for (const lane of LANES) {
+      if (this.held[lane]) this.queued.push({ kind: "up", lane, t });
+    }
+    this.clearHeld();
+  }
+
+  private readonly control = (event: Event): void => {
+    const key = event as KeyboardEvent;
+    if (
+      (key.target as Element | null)?.matches?.(
+        "input, textarea, select, [contenteditable=true]",
+      )
+    )
+      return;
+    if (key.code === "Escape") {
+      key.preventDefault();
+      if (key.repeat) return;
+      if (this.settings.multiplayer) {
+        if (this.settings.multiplayer.onQuit?.() !== false) this.complete(true);
+      } else this.pause();
+      return;
+    }
+    const step = OFFSET_KEYS[key.code];
+    if (step === undefined) return;
+    key.preventDefault();
+    if (
+      !this.settings.adjustableOffset ||
+      this.settings.multiplayer ||
+      this.phase === "paused"
+    )
+      return;
+    this.offsets = {
+      ...this.offsets,
+      chart: Math.round(this.offsets.chart + step),
+    };
+    this.clock.configureOffsets(this.offsets);
+    this.settings.onOffsetChange?.(this.offsets.chart);
+  };
+
+  private finishNote(lane: Lane, release: number | null): void {
+    const t = this.recordStarts[lane];
+    if (t == null) return;
+    const duration = release === null ? 0 : release - t;
+    this.recorded.push({
+      t,
+      lane,
+      len: duration > RECORD_SUSTAIN_THRESHOLD_MS ? duration : 0,
+    });
+    this.recordStarts[lane] = null;
+  }
+
+  private drainInputs(): void {
+    if (!this.queued.length) return;
+    this.queued.sort(byTime);
+    for (const input of this.queued) {
+      if (this.settings.mode === "record") {
+        if (input.kind === "down") this.recordStarts[input.lane] = input.t;
+        if (input.kind === "up") this.finishNote(input.lane, input.t);
+      } else if (input.t <= this.engine.endTime) {
+        if (input.kind !== "power") {
+          if (input.kind === "up" && !this.engaged[input.lane]) continue;
+          this.engaged[input.lane] = input.kind === "down";
+        }
+        const effective = this.engine.queue(input);
+        if (this.settings.multiplayer) {
+          this.sentInputs.push(effective);
+          this.lastInputTime = effective.t;
+          this.settings.multiplayer.onInput(effective);
+        }
+      }
+    }
+    this.queued.length = 0;
+  }
+
+  private tick(now: number): void {
+    if (
+      this.phase === "idle" ||
+      this.phase === "paused" ||
+      this.phase === "ended"
+    )
+      return;
+    const audioState = this.audio.state();
+    if (this.phase === "loading") {
+      if (audioState === "playing") {
+        this.audio.pause();
+        this.audio.seek(0);
+        this.audio.setMuted(false);
+        if (this.settings.multiplayer) {
+          this.phaseValue = "ready";
+          this.settings.multiplayer.onReady();
+          if (this.pendingRestore) {
+            const restore = this.pendingRestore;
+            this.pendingRestore = null;
+            this.applyRestore(restore, now);
+          } else if (this.phaseValue === "ready") {
+            this.beginMatchCountdown(now);
+          }
+        } else this.beginCountdown(now + COUNTDOWN_MS, true);
+      } else if (
+        audioState !== "buffering" &&
+        now - this.lastPlayAttempt >= LOAD_RETRY_MS
+      )
+        this.retryLoading();
+    } else if (this.phase === "ready") {
+      this.beginMatchCountdown(now);
+    } else if (this.phase === "countdown" && now >= this.countdownEnd) {
+      this.clock.pause(this.countdownEnd);
+      this.phaseValue = "starting";
+      this.waiting = true;
+      const late = now - this.countdownEnd;
+      if (this.settings.multiplayer && late > LATE_START_MS)
+        this.audio.seek(late);
+      this.audio.play();
+    } else if (this.phase === "starting" || this.phase === "playing") {
+      if (audioState === "ended") {
+        this.complete(false);
+        return;
+      }
+      const sample = audioState === "playing" ? this.audio.sampleTime() : null;
+      if (sample) {
+        this.clock.sample(sample);
+        this.phaseValue = "playing";
+        this.waiting = false;
+      } else if (!this.waiting) {
+        this.clock.pause(now);
+        this.waiting = true;
+      }
+    }
+
+    this.gamepad.poll(this.pads(), now);
+    this.drainInputs();
+    if (this.settings.mode === "play" && !this.waiting) {
+      const songTime = this.clock.songTime(now);
+      const judgeTime = songTime - Math.max(0, this.offsets.input);
+      this.updateEngine(Math.min(judgeTime, this.engine.endTime), now);
+      if (this.phase === "playing" && songTime >= this.engine.endTime)
+        this.complete(false);
+    }
+  }
+
+  private updateEngine(t: number, now: number): void {
+    if (t < this.engine.time) return;
+    const events = this.engine.update(t);
+    if (events.length) this.highway.pushEvents(events, now);
+  }
+
+  private readonly frame = (timestamp: number): void => {
+    this.handle = null;
+    this.tick(timestamp);
+    if (this.destroyed) return;
+    const frame = this.frameState;
+    const showChart = this.phase !== "idle" && this.phase !== "ended";
+    frame.nowMs = timestamp;
+    frame.phase =
+      this.phase === "playing" && this.waiting ? "loading" : this.phase;
+    frame.mode = this.settings.mode;
+    frame.songTimeMs = this.clock.renderTime(timestamp);
+    frame.lookaheadMs = this.settings.lookaheadMs ?? 1200;
+    frame.notes = showChart ? this.engine.notes : EMPTY_NOTES;
+    frame.phrases = showChart ? this.engine.phrases : EMPTY_PHRASES;
+    frame.beats = showChart ? this.chart.beats : EMPTY_CHART.beats;
+    frame.sections = showChart ? this.chart.sections : EMPTY_CHART.sections;
+    frame.stats = this.engine.stats;
+    frame.progress = this.engine.lastNoteEnd
+      ? Math.max(0, Math.min(1, frame.songTimeMs / this.engine.lastNoteEnd))
+      : 0;
+    frame.countdownRemainingMs = Math.min(
+      COUNTDOWN_MS,
+      this.countdownEnd - timestamp,
+    );
+    frame.loadingElapsedMs =
+      this.phase === "loading" ? timestamp - this.loadingSince : 0;
+    frame.offsetLabelMs =
+      showChart && this.settings.adjustableOffset && !this.settings.multiplayer
+        ? this.offsets.chart
+        : null;
+    frame.recordedCount = this.recorded.length;
+    frame.scoreboard = showChart
+      ? (this.settings.multiplayer?.scoreboard?.(frame.stats) ?? null)
+      : null;
+    this.highway.render(frame);
+    if (timestamp - this.lastSnapshot >= SNAPSHOT_INTERVAL_MS) {
+      this.lastSnapshot = timestamp;
+      this.snapshot = {
+        phase: this.phase,
+        mode: frame.mode,
+        stats: frame.stats,
+        recordedCount: frame.recordedCount,
+      };
+      for (const subscriber of this.subscribers) subscriber();
+    }
+    if (!this.destroyed) this.handle = this.frames.request(this.frame);
+  };
+}
+
+const OFFSET_KEYS: Readonly<Record<string, number>> = {
+  ArrowUp: 10,
+  ArrowDown: -10,
+  PageUp: 250,
+  PageDown: -250,
+};
+const EMPTY_NOTES: HighwayFrame["notes"] = [];
+const EMPTY_PHRASES: HighwayFrame["phrases"] = [];
+const byTime = (a: Input, b: Input) => a.t - b.t;

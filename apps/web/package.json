@@ -9,7 +9,11 @@
   },
   "dependencies": {
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "@gh/charts": "workspace:*",
+    "@gh/engine": "workspace:*",
+    "@gh/highway": "workspace:*",
+    "@gh/protocol": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "^19",
