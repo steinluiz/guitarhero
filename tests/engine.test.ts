@@ -80,6 +80,41 @@ test("sustain accrues within the note tail and stops at release", () => {
   expect(engine.heldLanes[0]).toBe(false);
 });
 
+test("live projection accrues sustains and misses without consuming a late input", () => {
+  const chart = normalizeChart({
+    notes: [
+      { t: 0, lane: 0, len: 1000 },
+      { t: 200, lane: 1, len: 0 },
+    ],
+    starPhrases: [{ t0: 0, t1: 300 }],
+  });
+  const engine = new Engine(chart);
+  engine.processUpTo(0, [{ t: 0, lane: 0, kind: "down" }]);
+  expect(engine.projectScore(100)).toEqual({
+    score: 53,
+    combo: 1,
+    accuracy: 1,
+  });
+  expect(engine.projectScore(500)).toEqual({
+    score: 65,
+    combo: 0,
+    accuracy: 0.5,
+  });
+  expect(engine.stats).toMatchObject({
+    score: 50,
+    misses: 0,
+    phrasesFailed: 0,
+  });
+  expect(engine.notes[1]?.status).toBe("pending");
+  engine.queue({ t: 200, lane: 1, kind: "down" });
+  engine.update(500);
+  expect(engine.stats).toMatchObject({
+    score: 115,
+    misses: 0,
+    phrasesCompleted: 1,
+  });
+});
+
 test("the render stats view is reused while saved stats stay fixed", () => {
   const engine = new Engine(
     normalizeChart({ notes: [{ t: 1000, lane: 0, len: 1000 }] }),

@@ -49,6 +49,29 @@ export interface Stats {
 const NO_EVENTS: readonly EngineEvent[] = Object.freeze([]);
 const DEFAULT_PARAMS: EngineParams = { difficulty: "expert" };
 
+// Score uses thousandths of a point. Only input and rule transitions commit it.
+interface Timeline {
+  currentTime: number;
+  noteCursor: number;
+  scoreUnits: number;
+  scoreTime: number;
+  combo: number;
+  misses: number;
+  powerEnd: number | null;
+}
+
+function initialTimeline(): Timeline {
+  return {
+    currentTime: -Infinity,
+    noteCursor: 0,
+    scoreUnits: 0,
+    scoreTime: 0,
+    combo: 0,
+    misses: 0,
+    powerEnd: null,
+  };
+}
+
 export class Engine {
   readonly chart: Chart;
   readonly params: EngineParams;
@@ -57,29 +80,22 @@ export class Engine {
   /** Reused read-only view for immediate reads, such as a render frame. */
   readonly liveStats: Stats;
 
+  private timeline = initialTimeline();
+  private projection: Timeline | undefined;
   private noteStates: NoteState[] = [];
   private phraseStates: PhraseState[] = [];
-  private currentTime = -Infinity;
   private inputs: Input[] = [];
   private inputCursor = 0;
-  private noteCursor = 0;
   private events: EngineEvent[] | undefined;
   private held = [false, false, false, false, false];
   private sustains: (NoteState | undefined)[] = [];
 
-  // Score is accumulated in thousandths of a point. Only inputs and rules
-  // transitions commit score, so update/frame boundaries cannot change rounding.
-  private scoreUnits = 0;
-  private scoreTime = 0;
-  private combo = 0;
   private maxCombo = 0;
   private hits = 0;
-  private misses = 0;
   private phrasesCompleted = 0;
   private phrasesFailed = 0;
   private powerActivations = 0;
   private powerMs = 0;
-  private powerEnd: number | null = null;
 
   constructor(chart: Chart, params: EngineParams = DEFAULT_PARAMS) {
     this.chart = chart;
@@ -92,10 +108,10 @@ export class Engine {
     const engine = this;
     this.liveStats = Object.freeze({
       get score() {
-        return Math.round(engine.scoreAt(engine.currentTime) / 1000);
+        return Math.round(engine.scoreAt(engine.timeline.currentTime) / 1000);
       },
       get combo() {
-        return engine.combo;
+        return engine.timeline.combo;
       },
       get maxCombo() {
         return engine.maxCombo;
@@ -104,10 +120,10 @@ export class Engine {
         return engine.hits;
       },
       get misses() {
-        return engine.misses;
+        return engine.timeline.misses;
       },
       get accuracy() {
-        const judged = engine.hits + engine.misses;
+        const judged = engine.hits + engine.timeline.misses;
         return judged === 0 ? 0 : engine.hits / judged;
       },
       get total() {
@@ -117,14 +133,15 @@ export class Engine {
         return engine.multiplier();
       },
       get power() {
-        return (
-          (engine.powerEnd === null
+        const fraction =
+          (engine.timeline.powerEnd === null
             ? engine.powerMs
-            : engine.powerEnd - engine.currentTime) / POWER_FULL_MS
-        );
+            : engine.timeline.powerEnd - engine.timeline.currentTime) /
+          POWER_FULL_MS;
+        return Math.max(0, Math.min(1, fraction));
       },
       get powerActive() {
-        return engine.powerEnd !== null;
+        return engine.timeline.powerEnd !== null;
       },
       get powerActivations() {
         return engine.powerActivations;
@@ -140,7 +157,7 @@ export class Engine {
   }
 
   get time(): number {
-    return this.currentTime;
+    return this.timeline.currentTime;
   }
 
   get notes(): readonly Readonly<NoteState>[] {
@@ -163,10 +180,10 @@ export class Engine {
   /** Queue an input, returning the effective timestamp to retain in a replay. */
   queue(input: Input): Input {
     if (!isInput(input)) throw new TypeError("Invalid game input");
-    const previous = this.inputs.at(-1)?.t ?? this.currentTime;
+    const previous = this.inputs.at(-1)?.t ?? this.timeline.currentTime;
     const queued = {
       ...input,
-      t: Math.max(input.t, previous, this.currentTime),
+      t: Math.max(input.t, previous, this.timeline.currentTime),
     };
     this.inputs.push(queued);
     return queued;
@@ -174,9 +191,10 @@ export class Engine {
 
   /** Advance the simulation and return the events produced by this call. */
   update(t: number): readonly EngineEvent[] {
-    if (!Number.isFinite(t) || t < this.currentTime)
+    if (!Number.isFinite(t) || t < this.timeline.currentTime)
       throw new RangeError("Invalid update time");
     this.events = undefined;
+    this.projection = undefined;
     while (this.inputCursor < this.inputs.length) {
       const input = this.inputs[this.inputCursor];
       if (!input || input.t > t) break;
@@ -213,88 +231,97 @@ export class Engine {
       this.chart.starPhrases,
       this.params.difficulty,
     );
+    this.timeline = initialTimeline();
+    this.projection = undefined;
     this.noteStates = notes;
     this.phraseStates = phrases;
-    this.currentTime = -Infinity;
     this.inputs.length = 0;
     this.inputCursor = 0;
-    this.noteCursor = 0;
     this.held.fill(false);
     this.sustains.length = 0;
-    this.scoreUnits = 0;
-    this.scoreTime = 0;
-    this.combo = 0;
     this.maxCombo = 0;
     this.hits = 0;
-    this.misses = 0;
     this.phrasesCompleted = 0;
     this.phrasesFailed = 0;
     this.powerActivations = 0;
     this.powerMs = 0;
-    this.powerEnd = null;
+  }
+
+  /** Project the scoreboard without queuing inputs, mutating judgment, or emitting events. */
+  projectScore(t: number): Pick<Stats, "score" | "combo" | "accuracy"> {
+    if (!Number.isFinite(t) || t < this.timeline.currentTime)
+      throw new RangeError("Invalid projection time");
+    if (!this.projection || t < this.projection.currentTime)
+      this.projection = { ...this.timeline };
+    const state = this.projection;
+    this.advanceTimeline(t, state);
+    const judged = this.hits + state.misses;
+    return {
+      score: Math.round(this.scoreAt(t, state) / 1000),
+      combo: state.combo,
+      accuracy: judged === 0 ? 0 : this.hits / judged,
+    };
   }
 
   private advance(t: number): void {
-    while (true) {
-      const note = this.noteStates[this.noteCursor];
-      if (note && note.status !== "pending") {
-        this.noteCursor++;
-        continue;
-      }
-
-      const deadline = note ? note.t + HIT_WINDOW_MS : Infinity;
-      const powerEnd = this.powerEnd;
-      if (powerEnd !== null && powerEnd <= t && powerEnd <= deadline) {
-        this.commitScore(powerEnd);
-        this.powerEnd = null;
-        this.emit({ type: "powerEnded", t: powerEnd });
-        continue;
-      }
-
-      // The late edge is inclusive. At the exact deadline a press can still hit.
-      if (!note || deadline >= t) break;
-      this.commitScore(deadline);
-      note.status = "missed";
-      this.misses++;
-      this.combo = 0;
-      this.emit({
-        type: "miss",
-        t: deadline,
-        noteIndex: this.noteCursor,
-        lane: note.lane,
-      });
-      if (note.starPhrase !== null) {
-        const phrase = this.phraseStates[note.starPhrase];
-        if (phrase && !phrase.failed) {
-          phrase.failed = true;
-          this.phrasesFailed++;
-          this.emit({
-            type: "phraseFailed",
-            t: deadline,
-            phraseIndex: note.starPhrase,
-          });
-        }
-      }
-      this.noteCursor++;
-    }
-
+    this.advanceTimeline(t, this.timeline);
     // Expired tails still contribute to the anchored score until the next
     // checkpoint. Only their renderer-facing held state changes here.
     for (const note of this.sustains) {
       if (note && note.t + note.len <= t) note.held = false;
     }
-    this.currentTime = t;
+  }
+
+  private advanceTimeline(t: number, state: Timeline): void {
+    const authoritative = state === this.timeline;
+    while (true) {
+      const note = this.noteStates[state.noteCursor];
+      if (note && note.status !== "pending") {
+        state.noteCursor++;
+        continue;
+      }
+
+      const deadline = note ? note.t + HIT_WINDOW_MS : Infinity;
+      const powerEnd = state.powerEnd;
+      if (powerEnd !== null && powerEnd <= t && powerEnd <= deadline) {
+        this.commitScore(powerEnd, state);
+        state.powerEnd = null;
+        if (authoritative) this.emit({ type: "powerEnded", t: powerEnd });
+        continue;
+      }
+
+      // The late edge is inclusive. At the exact deadline a press can still hit.
+      if (!note || deadline >= t) break;
+      this.commitScore(deadline, state);
+      state.misses++;
+      state.combo = 0;
+      if (authoritative) this.miss(note, deadline, state.noteCursor);
+      state.noteCursor++;
+    }
+    state.currentTime = t;
+  }
+
+  private miss(note: NoteState, t: number, noteIndex: number): void {
+    note.status = "missed";
+    this.emit({ type: "miss", t, noteIndex, lane: note.lane });
+    if (note.starPhrase === null) return;
+    const phrase = this.phraseStates[note.starPhrase];
+    if (phrase && !phrase.failed) {
+      phrase.failed = true;
+      this.phrasesFailed++;
+      this.emit({ type: "phraseFailed", t, phraseIndex: note.starPhrase });
+    }
   }
 
   private apply(input: Input): void {
     const { t } = input;
     if (input.kind === "power") {
       if (
-        this.powerEnd === null &&
+        this.timeline.powerEnd === null &&
         this.powerMs >= POWER_MIN_TO_USE * POWER_FULL_MS
       ) {
         this.commitScore(t);
-        this.powerEnd = t + this.powerMs;
+        this.timeline.powerEnd = t + this.powerMs;
         this.powerMs = 0;
         this.powerActivations++;
         this.emit({ type: "powerActivated", t });
@@ -318,7 +345,11 @@ export class Engine {
   }
 
   private hit(t: number, lane: Lane): void {
-    for (let index = this.noteCursor; index < this.noteStates.length; index++) {
+    for (
+      let index = this.timeline.noteCursor;
+      index < this.noteStates.length;
+      index++
+    ) {
       const note = this.noteStates[index];
       if (!note || t < note.t - HIT_WINDOW_MS) break;
       if (note.lane !== lane || note.status !== "pending") continue;
@@ -330,9 +361,9 @@ export class Engine {
         this.sustains[lane] = note;
       }
       this.hits++;
-      this.combo++;
-      this.maxCombo = Math.max(this.combo, this.maxCombo);
-      this.scoreUnits += POINTS_PER_NOTE * 1000 * this.multiplier();
+      this.timeline.combo++;
+      this.maxCombo = Math.max(this.timeline.combo, this.maxCombo);
+      this.timeline.scoreUnits += POINTS_PER_NOTE * 1000 * this.multiplier();
       this.emit({ type: "hit", t, noteIndex: index, lane });
       if (note.starPhrase !== null) this.hitPhrase(t, note.starPhrase);
       return;
@@ -349,23 +380,27 @@ export class Engine {
 
     this.phrasesCompleted++;
     const gainedMs = POWER_FULL_MS * POWER_PER_PHRASE;
-    if (this.powerEnd === null)
+    if (this.timeline.powerEnd === null)
       this.powerMs = Math.min(POWER_FULL_MS, this.powerMs + gainedMs);
-    else this.powerEnd = Math.min(t + POWER_FULL_MS, this.powerEnd + gainedMs);
+    else
+      this.timeline.powerEnd = Math.min(
+        t + POWER_FULL_MS,
+        this.timeline.powerEnd + gainedMs,
+      );
     this.emit({ type: "phraseComplete", t, phraseIndex });
   }
 
-  private multiplier(): number {
-    const base = Math.min(4, 1 + Math.floor(this.combo / 10));
-    return this.powerEnd === null ? base : base * 2;
+  private multiplier(state = this.timeline): number {
+    const base = Math.min(4, 1 + Math.floor(state.combo / 10));
+    return state.powerEnd === null ? base : base * 2;
   }
 
-  private scoreAt(t: number): number {
-    let score = this.scoreUnits;
-    const points = SUSTAIN_POINTS_PER_SECOND * this.multiplier();
+  private scoreAt(t: number, state = this.timeline): number {
+    let score = state.scoreUnits;
+    const points = SUSTAIN_POINTS_PER_SECOND * this.multiplier(state);
     for (const note of this.sustains) {
       if (note) {
-        const start = Math.max(this.scoreTime, note.t);
+        const start = Math.max(state.scoreTime, note.t);
         const end = Math.min(t, note.t + note.len);
         if (end > start) score += (end - start) * points;
       }
@@ -373,9 +408,9 @@ export class Engine {
     return score;
   }
 
-  private commitScore(t: number): void {
-    this.scoreUnits = this.scoreAt(t);
-    this.scoreTime = t;
+  private commitScore(t: number, state = this.timeline): void {
+    state.scoreUnits = this.scoreAt(t, state);
+    state.scoreTime = t;
   }
 
   private emit(event: EngineEvent): void {
