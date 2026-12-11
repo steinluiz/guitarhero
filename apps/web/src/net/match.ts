@@ -51,7 +51,15 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
   let matchLoad: AbortController | null = null;
   let chartKey: string | null = null;
   let room: RoomState | null = null;
-  let scoreboard: { name: string; score: number; you: boolean }[] | null = null;
+  let scoreboard:
+    | {
+        name: string;
+        score: number;
+        you: boolean;
+        quit: boolean;
+        finished: boolean;
+      }[]
+    | null = null;
   let go: number | null = null;
   let resume: { message: ResumeMessage; pending: readonly Input[] } | null =
     null;
@@ -149,7 +157,13 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
 
   function scores({ players }: ScoresMessage): void {
     scoreboard = players
-      .map(({ id, name, score }) => ({ name, score, you: id === client.id }))
+      .map(({ id, name, score, finished, quit }) => ({
+        name,
+        score,
+        finished,
+        quit,
+        you: id === client.id,
+      }))
       .sort(byScore);
   }
 

@@ -13,6 +13,7 @@ import {
 import { reloadPage, roomNotFound } from "../../../pt-BR.ts";
 import { connectionFailed, nameRequired } from "../i18n/pt-BR.ts";
 import { browserStorage, type StoragePort } from "../storage/index.ts";
+import { savePendingMatch, takePendingMatch } from "../storage/match.ts";
 import { ClockSync } from "./clock-sync.ts";
 import { normalizeRoomCode } from "./invite.ts";
 
@@ -322,23 +323,39 @@ export class NetClient {
     this.startAt = null;
   }
 
+  private batchPending(): void {
+    while (this.pending.length) {
+      const events = this.pending.splice(0, MAX_INPUT_BATCH_EVENTS);
+      this.batches.push({
+        message: {
+          type: "inputs",
+          protocolVersion: PROTOCOL_VERSION,
+          seq: this.nextSeq++,
+          events,
+        },
+        sent: false,
+      });
+    }
+  }
+
+  checkpoint(): void {
+    if (!this.token || !this.roomState || this.startAt === null) return;
+    this.batchPending();
+    savePendingMatch(this.tokenStorage, {
+      token: this.token,
+      room: this.roomState.code,
+      startAt: this.startAt,
+      batches: this.batches.map((batch) => batch.message),
+      quit: this.finishPending?.quit ?? null,
+    });
+  }
+
   private flush(): void {
     if (!this.ready || this.awaitingResume) return;
     if (this.loadedPending && this.write({ type: "loaded" }))
       this.loadedPending = false;
     if (this.roomState?.state === "playing") {
-      while (this.pending.length) {
-        const events = this.pending.splice(0, MAX_INPUT_BATCH_EVENTS);
-        this.batches.push({
-          message: {
-            type: "inputs",
-            protocolVersion: PROTOCOL_VERSION,
-            seq: this.nextSeq++,
-            events,
-          },
-          sent: false,
-        });
-      }
+      this.batchPending();
       for (const batch of this.batches) {
         if (batch.sent) continue;
         if (!this.write(batch.message)) return;
@@ -403,6 +420,20 @@ export class NetClient {
           this.resetMatch();
         this.updateRoom(message.room);
         this.startAt = message.startAt;
+        const checkpoint = takePendingMatch(
+          this.tokenStorage,
+          this.token,
+          message.room.code,
+          message.startAt,
+        );
+        if (checkpoint && !this.batches.length && !this.pending.length) {
+          for (const batch of checkpoint.batches) {
+            this.batches.push({ message: batch, sent: false });
+            this.nextSeq = Math.max(this.nextSeq, batch.seq + 1);
+          }
+          if (checkpoint.quit !== null)
+            this.finishPending = { quit: checkpoint.quit, sent: false };
+        }
         this.ack(message.lastAckSeq);
         for (const batch of this.batches) batch.sent = false;
         if (this.finishPending) this.finishPending.sent = false;
