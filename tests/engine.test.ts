@@ -1,0 +1,212 @@
+import { expect, test } from "bun:test";
+import { normalizeChart } from "@gh/charts";
+import {
+  createReplay,
+  Engine,
+  type Input,
+  type Lane,
+  type Note,
+  parseReplay,
+  serializeReplay,
+} from "@gh/engine";
+
+function tap(t: number, lane: Lane = 0): Input[] {
+  return [
+    { t, lane, kind: "down" },
+    { t, lane, kind: "up" },
+  ];
+}
+
+function notesAt(...times: number[]): Note[] {
+  return times.map((t) => ({ t, lane: 0, len: 0 }));
+}
+
+for (const [offset, hits] of [
+  [-120.001, 0],
+  [-120, 1],
+  [120, 1],
+  [120.001, 0],
+] as const) {
+  test(`judges a press at ${offset} ms from the onset using the input timestamp`, () => {
+    const engine = new Engine(normalizeChart({ notes: notesAt(1000) }));
+    for (const input of tap(1000 + offset)) engine.queue(input);
+    engine.update(1500);
+    expect(engine.stats.hits).toBe(hits);
+    expect(engine.stats.misses).toBe(1 - hits);
+  });
+}
+
+test("oldest eligible note wins, each chord lane counts and empty presses carry no penalty", () => {
+  const chart = normalizeChart({
+    notes: [...notesAt(1000, 1100), { t: 1100, lane: 2, len: 0 }],
+  });
+  const engine = new Engine(chart);
+  const events = engine.processUpTo(1200, [
+    ...tap(1100),
+    ...tap(1100, 2),
+    ...tap(1130, 4),
+  ]);
+  expect(events).toEqual([
+    { type: "hit", t: 1100, noteIndex: 0, lane: 0 },
+    { type: "hit", t: 1100, noteIndex: 2, lane: 2 },
+    { type: "overstrum", t: 1130, lane: 4 },
+  ]);
+  expect(engine.stats).toMatchObject({
+    score: 100,
+    hits: 2,
+    combo: 2,
+    misses: 0,
+  });
+  expect(engine.update(1220)).toEqual([]);
+  expect(engine.update(1220.001)).toEqual([
+    { type: "miss", t: 1220, noteIndex: 1, lane: 0 },
+  ]);
+  expect(engine.stats).toMatchObject({ combo: 0, maxCombo: 2, misses: 1 });
+});
+
+test("sustain accrues within the note tail and stops at release", () => {
+  const engine = new Engine(
+    normalizeChart({ notes: [{ t: 1000, lane: 0, len: 1000 }] }),
+  );
+  engine.queue({ t: 880, kind: "down", lane: 0 });
+  engine.update(1000);
+  expect(engine.stats.score).toBe(50);
+  expect(engine.notes[0]?.held).toBe(true);
+  engine.queue({ t: 1500, kind: "up", lane: 0 });
+  for (const input of tap(1600)) engine.queue(input);
+  engine.update(1900);
+  expect(engine.stats.score).toBe(65);
+  expect(engine.notes[0]?.held).toBe(false);
+  expect(engine.heldLanes[0]).toBe(false);
+});
+
+test("authored phrases require the full chord and award one quarter of a meter", () => {
+  const notes: Note[] = [
+    { t: 1000, lane: 0, len: 0 },
+    { t: 1000, lane: 1, len: 0 },
+    ...notesAt(2000),
+  ];
+  const starPhrases = [
+    { t0: 1000, t1: 1300 },
+    { t0: 2000, t1: 2300 },
+  ];
+  const engine = new Engine(normalizeChart({ notes, starPhrases }));
+  const events = engine.processUpTo(2500, [...tap(1000), ...tap(2000)]);
+  expect(engine.stats).toMatchObject({
+    power: 0.25,
+    phrasesFailed: 1,
+    phrasesCompleted: 1,
+  });
+  expect(engine.phrases).toEqual([
+    { total: 2, hit: 1, failed: true },
+    { total: 1, hit: 1, failed: false },
+  ]);
+  expect(events.map(({ type }) => type)).toEqual([
+    "hit",
+    "miss",
+    "phraseFailed",
+    "hit",
+    "phraseComplete",
+  ]);
+});
+
+test("power activates at half, doubles the multiplier up to 8x and drains on song time", () => {
+  const times = Array.from({ length: 32 }, (_, i) => i * 250);
+  const notes: Note[] = [
+    ...notesAt(...times),
+    { t: 15000, lane: 0, len: 2000 },
+  ];
+  const starPhrases = [
+    { t0: 0, t1: 100 },
+    { t0: 250, t1: 350 },
+  ];
+  const engine = new Engine(normalizeChart({ notes, starPhrases }));
+  const events = engine.processUpTo(8000, [
+    ...tap(0),
+    { t: 125, kind: "power" },
+    ...times.slice(1).flatMap((t) => tap(t)),
+    { t: 8000, kind: "power" },
+  ]);
+  expect(events.filter(({ type }) => type === "powerActivated")).toEqual([
+    { type: "powerActivated", t: 8000 },
+  ]);
+  expect(engine.stats).toMatchObject({
+    score: 3550,
+    power: 0.5,
+    powerActive: true,
+    multiplier: 8,
+    powerActivations: 1,
+  });
+  engine.queue({ t: 15000, lane: 0, kind: "down" });
+  expect(engine.update(16000)).toContainEqual({ type: "powerEnded", t: 16000 });
+  expect(engine.stats).toMatchObject({
+    score: 4190,
+    power: 0,
+    powerActive: false,
+    multiplier: 4,
+  });
+  engine.update(17000);
+  expect(engine.stats.score).toBe(4310);
+});
+
+test("clamps late inputs forward and preserves insertion order for equal timestamps", () => {
+  const engine = new Engine(normalizeChart({ notes: notesAt(0, 100, 200) }));
+  engine.update(110);
+  const first = engine.queue({ t: 0, lane: 0, kind: "down" });
+  const second = engine.queue({ t: 150, lane: 0, kind: "up" });
+  const third = engine.queue({ t: 40, lane: 0, kind: "down" });
+  expect([first.t, second.t, third.t]).toEqual([110, 150, 150]);
+  expect(engine.update(160)).toEqual([
+    { type: "hit", t: 110, lane: 0, noteIndex: 0 },
+    { type: "hit", t: 150, lane: 0, noteIndex: 1 },
+  ]);
+  expect(() => engine.update(150)).toThrow("Invalid update time");
+});
+
+test("versioned replay round-trips and supports reset, seek and continued processing", () => {
+  const chart = normalizeChart({ notes: notesAt(0, 500) });
+  const params = {
+    difficulty: "hard",
+    offsets: { chart: -1336, audio: 15, input: 5, visual: 0 },
+    modifiers: {},
+  } as const;
+  const replay = createReplay("a".repeat(64), params, [...tap(0), ...tap(500)]);
+  const decoded = parseReplay(serializeReplay(replay));
+  expect(decoded).toEqual(replay);
+  expect(() =>
+    parseReplay(JSON.stringify({ ...replay, formatVersion: 999 })),
+  ).toThrow("Unsupported");
+  expect(() =>
+    createReplay(replay.chartId, params, [...tap(500), ...tap(0)]),
+  ).toThrow("input order");
+
+  const engine = new Engine(chart, decoded.params);
+  engine.update(1000);
+  expect(engine.stats.misses).toBe(2);
+  engine.processUpTo(50, decoded.inputs);
+  expect(engine.stats).toMatchObject({ hits: 1, misses: 0 });
+  engine.update(1000);
+  expect(engine.stats).toMatchObject({ score: 100, hits: 2, misses: 0 });
+});
+
+test("a full activation lasts sixteen seconds and active phrases refill up to the cap", () => {
+  const times = [0, 500, 1000, 1500, 3000];
+  const chart = normalizeChart({
+    notes: notesAt(...times),
+    starPhrases: times.map((t0) => ({ t0, t1: t0 + 100 })),
+  });
+  const engine = new Engine(chart);
+  for (const t of times.slice(0, 4)) {
+    for (const input of tap(t)) engine.queue(input);
+  }
+  engine.queue({ t: 2000, kind: "power" });
+  engine.update(2999);
+  expect(engine.stats.power).toBe(15001 / 16000);
+  for (const input of tap(3000)) engine.queue(input);
+  engine.update(3000);
+  expect(engine.stats.power).toBe(1);
+  engine.update(18999);
+  expect(engine.stats.powerActive).toBe(true);
+  expect(engine.update(19000)).toEqual([{ type: "powerEnded", t: 19000 }]);
+  expect(engine.stats.powerActive).toBe(false);
+});

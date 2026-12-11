@@ -12,6 +12,7 @@
     "noEmit": true,
     "skipLibCheck": true,
     "types": [],
-    "lib": ["ES2022"]
+    "lib": ["ES2022"],
+    "allowImportingTsExtensions": true
   }
 }
