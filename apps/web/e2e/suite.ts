@@ -597,6 +597,7 @@ export async function runSuite(browser: Browser, base: string) {
           HTMLCanvasElement.prototype.getContext,
           {
             apply(target, canvas, args) {
+              if (unsupported && args[0] === "webgl") return null;
               if (canvas.id === "highway") {
                 if (unsupported) return null;
                 if (args[0].includes("webgl")) {
@@ -626,11 +627,17 @@ export async function runSuite(browser: Browser, base: string) {
       await page.clock.install({ time: epoch });
       await page.goto(url);
       if (unsupported) {
-        await page.getByRole("alert").waitFor();
-        assert.match(
-          (await page.getByRole("alert").textContent()) ?? "",
-          /Seu navegador não conseguiu iniciar a pista/,
-        );
+        const warning = page
+          .getByRole("alert")
+          .filter({ hasText: "Aceleração de hardware desligada." });
+        await warning.getByRole("button", { name: "Fechar aviso" }).click();
+        await warning.waitFor({ state: "detached" });
+        await page.reload();
+        await page
+          .getByRole("alert")
+          .filter({ hasText: "Seu navegador não conseguiu iniciar a pista" })
+          .waitFor();
+        assert.equal(await warning.count(), 0);
       } else {
         await page.locator("#play:enabled").waitFor();
         assert(

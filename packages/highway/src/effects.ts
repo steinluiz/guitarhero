@@ -19,6 +19,8 @@ export class Effects {
   private readonly lanes;
   private readonly rings;
   private readonly sparks;
+  private readonly flames;
+  private nextFlame = 0;
   private readonly cloud: ParticleContainer;
   private nextSpark = 0;
   private nextRing = 0;
@@ -40,7 +42,7 @@ export class Effects {
       const button = sprite(this.buttons, itemAt(itemAt(art.buttons, i), 0));
       const miss = sprite(this.buttons, art.dot);
       miss.tint = 0x7f1d1d;
-      const burst = sprite(this.layer, itemAt(art.bursts, i));
+      const burst = sprite(this.layer, itemAt(art.bursts, 0));
       burst.anchor.set(0.5, 1);
       burst.blendMode = "add";
       return {
@@ -57,6 +59,20 @@ export class Effects {
       const view = sprite(this.layer, art.ring);
       view.blendMode = "add";
       return { view, lane: 0, born: -Infinity };
+    });
+    this.flames = Array.from({ length: 256 }, () => {
+      const view = sprite(this.layer, itemAt(art.flames, 0));
+      view.blendMode = "add";
+      return {
+        view,
+        born: -Infinity,
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        decay: 0,
+        size: 0,
+      };
     });
     this.cloud = this.layer.addChild(
       new ParticleContainer({
@@ -128,12 +144,38 @@ export class Effects {
     }
   }
 
+  private spawnFlames(
+    lane: number,
+    count: number,
+    now: number,
+    power: boolean,
+  ) {
+    const g = this.g,
+      k = g.halfW / 300;
+    for (let i = 0; i < count; i++) {
+      const p = itemAt(this.flames, this.nextFlame++ % this.flames.length);
+      p.born = now;
+      p.x = g.x(1, laneX(lane)) + (Math.random() - 0.5) * g.halfW * 0.16;
+      p.y = g.strikeY - Math.random() * 6 * k;
+      p.vx = (Math.random() - 0.5) * 60 * k;
+      p.vy = -(140 + Math.random() * 220) * k;
+      p.decay = 1.8 + Math.random() * 1.6;
+      p.size = (9 + Math.random() * 14) * k;
+      p.view.texture = itemAt(
+        this.art.flames,
+        (power ? 4 : 0) + Math.floor(Math.random() * 4),
+      );
+      p.view.visible = true;
+    }
+  }
+
   sustain(lane: number, frame: HighwayFrame) {
-    if (
-      frame.phase === "playing" &&
-      Math.random() < Math.min(0.1, (frame.nowMs - this.lastNow) / 1000) * 40
-    )
+    if (frame.phase !== "playing") return;
+    const dt = Math.min(0.1, (frame.nowMs - this.lastNow) / 1000);
+    if (Math.random() < dt * 40)
       this.spawn(lane, 1, 0.6, frame.nowMs, frame.stats.powerActive);
+    if (Math.random() < dt * 30)
+      this.spawnFlames(lane, 1, frame.nowMs, frame.stats.powerActive);
   }
 
   draw(f: HighwayFrame, idle: boolean) {
@@ -150,6 +192,7 @@ export class Effects {
       if (!e) continue;
       const star = f.notes[e.noteIndex]?.starPhrase != null;
       this.spawn(e.lane, star ? 26 : 16, 1, hit.now, f.stats.powerActive);
+      this.spawnFlames(e.lane, star ? 22 : 14, hit.now, f.stats.powerActive);
       const ring = itemAt(this.rings, this.nextRing++ % this.rings.length);
       ring.lane = e.lane;
       ring.born = hit.now;
@@ -191,7 +234,7 @@ export class Effects {
       const b = 1 - (now - l.hitAt) * 0.006;
       l.burst.visible = b > 0;
       if (b > 0) {
-        l.burst.texture = itemAt(this.art.bursts, f.stats.powerActive ? 5 : i);
+        l.burst.texture = itemAt(this.art.bursts, f.stats.powerActive ? 1 : 0);
         l.burst.position.set(x, g.strikeY);
         l.burst.setSize(g.halfW * 0.16, g.halfW * 0.9 * (0.6 + 0.4 * b));
         l.burst.alpha = b;
@@ -206,6 +249,19 @@ export class Effects {
       r.view.setSize(diameter, diameter * 0.55);
       r.view.position.set(g.x(1, laneX(r.lane)), g.strikeY);
       r.view.alpha = life;
+    }
+    for (let i = 0; i < this.flames.length; i++) {
+      const p = itemAt(this.flames, i);
+      if (!p.view.visible) continue;
+      const age = (now - p.born) / 1000,
+        life = 1 - age * p.decay;
+      if (life <= 0) {
+        p.view.visible = false;
+        continue;
+      }
+      p.view.position.set(p.x + p.vx * age, p.y + p.vy * age - 60 * age * age);
+      p.view.scale.set((p.size * (0.4 + life * 0.8)) / 77);
+      p.view.alpha = life;
     }
     let live = 0;
     const particles = this.cloud.particleChildren;

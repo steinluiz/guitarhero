@@ -1,4 +1,11 @@
-import { Container, Graphics, Sprite, Text, Texture } from "pixi.js";
+import {
+  Container,
+  Graphics,
+  Sprite,
+  Text,
+  Texture,
+  TilingSprite,
+} from "pixi.js";
 import type { Art } from "./art.ts";
 import { Counter, HUD_FONT, numericAtlas } from "./counter.ts";
 import { itemAt, lowerBound, POWER, type Projection } from "./layout.ts";
@@ -16,14 +23,15 @@ function label(
   x: number,
   y: number,
   size: number,
-  weight: "500" | "600" | "700" | "800" = "600",
+  weight: "400" | "500" | "600" | "700" | "800" = "600",
   anchor = 0.5,
+  fontFamily = HUD_FONT,
 ) {
   const value = group.addChild(
     new Text({
       text,
       style: {
-        fontFamily: HUD_FONT,
+        fontFamily,
         fontSize: size,
         fontWeight: weight,
         fill: 0xffffff,
@@ -50,17 +58,14 @@ function rect(
   r.alpha = alpha;
   return r;
 }
-function panel(group: Container, w: number) {
-  group.addChild(
+function panel(group: Container, w: number, texture: Texture) {
+  const bg = group.addChildAt(new Sprite(texture), 0);
+  bg.position.set(-1, -1);
+  return group.addChildAt(
     new Graphics()
-      .roundRect(0, 0, w, 200, 16)
-      .fill({ color: 0x0e0e18, alpha: 0.82 })
-      .stroke({ width: 1.5, color: 0xffffff, alpha: 0.12 }),
-  );
-  return group.addChild(
-    new Graphics()
-      .roundRect(0, 0, w, 200, 16)
+      .roundRect(0, 0, w, 200, 6)
       .stroke({ width: 2, color: POWER }),
+    1,
   );
 }
 function placePanel(
@@ -86,10 +91,10 @@ export class Hud {
   private readonly play = this.layer.addChild(new Container());
   private readonly scorePanel = this.play.addChild(new Container());
   private readonly powerPanel = this.play.addChild(new Container());
-  private readonly scoreBorder = panel(this.scorePanel, 190);
-  private readonly powerBorder = panel(this.powerPanel, 150);
+  private readonly scoreBorder;
+  private readonly powerBorder;
   private readonly score = this.scorePanel.addChild(
-    new Counter(26, "800", "", "", true),
+    new Counter(30, "700", "", "", true),
   );
 
   private readonly outline = this.scorePanel.addChild(
@@ -98,19 +103,28 @@ export class Hud {
       .fill({ color: 0, alpha: 0.45 })
       .stroke({ width: 4, color: 0xffffff }),
   );
-  private readonly mult = label(this.scorePanel, "1x", 95, 102, 34, "800");
+  private readonly mult = label(
+    this.scorePanel,
+    "1x",
+    95,
+    102,
+    40,
+    "400",
+    0.5,
+    "Metal Mania",
+  );
   private readonly dots = Array.from({ length: 10 }, (_, i) =>
     this.scorePanel.addChild(
       new Graphics().circle(95 + (i - 4.5) * 15, 162, 4.5).fill(0xffffff),
     ),
   );
   private readonly combo = this.scorePanel.addChild(
-    new Counter(12, "600", "combo "),
+    new Counter(12, "600", "COMBO "),
   );
   private readonly meter;
   private readonly power = label(this.powerPanel, "", 75, 178, 12, "700");
   private readonly track = rect(this.play, 0, 0, 1, 3, 0xffffff, 0.08);
-  private readonly progress = rect(this.play, 0, 0, 1, 3, 0xec4899);
+  private readonly progress;
   private readonly record = this.layer.addChild(new Container());
   private readonly count = this.record.addChild(
     new Counter(18, "700", "GRAVANDO · ", " notas", false, "left"),
@@ -127,17 +141,24 @@ export class Hud {
     score.alpha = 0.5;
     return { row, name, score, lastName: "", status: "" };
   });
-  private readonly halo: Sprite;
+  private readonly countdownTextures;
   private readonly countdown;
   private readonly waiting;
   private readonly ad;
   private readonly retry;
 
+  private downbeatAt = -Infinity;
   private section = "";
   private offset: number | null = null;
   private width = 1;
   constructor(art: Art) {
     this.layer.once("destroyed", () => this.boardAtlas.destroy());
+    this.scoreBorder = panel(this.scorePanel, 190, art.scorePanel);
+    this.powerBorder = panel(this.powerPanel, 150, art.powerPanel);
+    this.score.tint = 0xfde68a;
+    this.progress = this.play.addChild(
+      new TilingSprite({ texture: art.progress, width: 1, height: 3 }),
+    );
     this.combo.alpha = 0.55;
     this.score.position.set(95, 30);
     this.combo.position.set(95, 184);
@@ -168,11 +189,9 @@ export class Hud {
       0,
     ).alpha = 0.6;
     this.info.alpha = 0.45;
-    this.halo = this.layer.addChild(new Sprite(art.glow));
-    this.halo.tint = 0xec4899;
-    this.halo.anchor.set(0.5);
-    this.halo.blendMode = "add";
-    this.countdown = label(this.layer, "3", 0, 0, 96, "800");
+    this.countdownTextures = art.countdown;
+    this.countdown = this.layer.addChild(new Sprite(itemAt(art.countdown, 3)));
+    this.countdown.anchor.set(0.5);
     this.waiting = label(this.layer, "", 0, 0, 18);
     this.waiting.alpha = 0.85;
     this.ad = label(
@@ -191,7 +210,7 @@ export class Hud {
       0,
       14,
     );
-    this.retry.tint = 0xf9a8d4;
+    this.retry.tint = 0xfb923c;
   }
   resize(w: number, h: number, g: Projection) {
     this.width = w;
@@ -199,12 +218,13 @@ export class Hud {
     placePanel(this.powerPanel, g, 150, false);
     this.info.position.set(w / 2, h - 17);
     this.countdown.position.set(w / 2, h * 0.42);
-    this.halo.position.copyFrom(this.countdown.position);
+
     this.waiting.position.set(w / 2, h * 0.45 - 6);
     this.ad.position.set(w / 2, h * 0.45 + 19);
     this.retry.position.set(w / 2, h * 0.45 + 49);
     for (const entry of this.board) entry.row.x = w - 20;
     this.track.width = w;
+    this.progress.tileScale.x = w / this.progress.texture.width;
   }
   draw(f: HighwayFrame, flash: number) {
     const s = f.stats;
@@ -279,7 +299,7 @@ export class Hud {
       const weight = entry.you ? "700" : "500";
       if (row.name.style.fontWeight !== weight)
         row.name.style.fontWeight = weight;
-      row.name.tint = entry.you ? 0xf9a8d4 : 0xffffff;
+      row.name.tint = entry.you ? 0xfb923c : 0xffffff;
       row.name.alpha = entry.you ? 1 : 0.75;
       row.score.setValue(entry.score);
     }
@@ -298,19 +318,25 @@ export class Hud {
       );
     this.ad.visible = loading;
     this.retry.visible = f.phase === "loading" && f.loadingElapsedMs > 6000;
-    this.countdown.visible = this.halo.visible =
-      f.phase === "countdown" && !ready;
+    const remaining = f.countdownRemainingMs;
+    // The session enters starting/playing on the zero beat. Keep the final
+    // word visible briefly while that transition takes place.
+    if (f.phase === "countdown") this.downbeatAt = f.nowMs + remaining;
+    const sinceDownbeat = f.nowMs - this.downbeatAt;
+    const downbeat =
+      (f.phase === "starting" || f.phase === "playing") &&
+      sinceDownbeat >= 0 &&
+      sinceDownbeat < 250;
+    this.countdown.visible = (f.phase === "countdown" && !ready) || downbeat;
     if (this.countdown.visible) {
-      const seconds = Math.max(0, f.countdownRemainingMs) / 1000,
-        frac = seconds % 1;
-      setText(
-        this.countdown,
-        seconds <= 0 ? "Vai!" : seconds > 2 ? "3" : seconds > 1 ? "2" : "1",
+      const seconds = downbeat ? 0 : Math.max(0, remaining) / 1000;
+      const pulse = downbeat ? 1 - sinceDownbeat / 250 : seconds % 1;
+      this.countdown.texture = itemAt(
+        this.countdownTextures,
+        Math.ceil(seconds),
       );
-      this.countdown.scale.set((90 + 40 * frac) / 96);
-      this.countdown.alpha = 0.35 + 0.65 * frac;
-      this.halo.setSize(138, 138);
-      this.halo.alpha = this.countdown.alpha * 0.52;
+      this.countdown.scale.set((100 + 50 * pulse) / 140);
+      this.countdown.alpha = 0.35 + 0.65 * pulse;
     }
   }
 }

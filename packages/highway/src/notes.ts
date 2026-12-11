@@ -21,9 +21,21 @@ export class Notes {
   readonly layer = new Container();
   private readonly tails = this.layer.addChild(new Container());
   private readonly heads = this.layer.addChild(new Container());
-  private readonly beats = new DisplayPool(() =>
-    this.beatsLayer.addChild(new Sprite(Texture.WHITE)),
-  );
+  private readonly shadows = this.beatsLayer.addChild(new Container());
+  private readonly beats = new DisplayPool(() => {
+    const line = this.beatsLayer.addChild(new Sprite(Texture.WHITE));
+    line.anchor.y = 0.5;
+    return line;
+  });
+  private readonly fretShadows = new DisplayPool(() => {
+    const shadow = this.shadows.addChild(new Sprite(Texture.WHITE));
+    shadow.tint = 0;
+    shadow.anchor.y = 0.5;
+    return shadow;
+  });
+  private readonly markers;
+  private barCount = new Uint32Array(0);
+  private previousBar = new Float64Array(0);
   private readonly ribbons;
   private readonly gems;
   private notes: HighwayFrame["notes"] | null = null;
@@ -34,6 +46,12 @@ export class Notes {
   private readonly g: Projection;
   private readonly art: Art;
   constructor(g: Projection, art: Art, canvas: boolean) {
+    this.markers = new DisplayPool(() => {
+      const marker = this.beatsLayer.addChild(new Sprite(art.dot));
+      marker.anchor.set(0.5);
+      marker.tint = 0xfaf5eb;
+      return marker;
+    });
     this.ribbons = new DisplayPool(() => {
       if (canvas) return this.tails.addChild(new CanvasRibbon({}));
       const mesh = this.tails.addChild(
@@ -88,9 +106,26 @@ export class Notes {
       this.gems.reserve(capacity);
       this.ribbons.reserve(Math.min(f.notes.length, capacity + this.overlap));
     }
-    if (this.beatMap !== f.beats || this.speed !== f.lookaheadMs) {
+    const beatsChanged = this.beatMap !== f.beats;
+    if (beatsChanged) {
       this.beatMap = f.beats;
-      this.beats.reserve(windowCapacity(f.beats, f.lookaheadMs * 1.05 + 0.001));
+      this.barCount = new Uint32Array(f.beats.length);
+      this.previousBar = new Float64Array(f.beats.length);
+      let bar = 0,
+        previous = -Infinity;
+      for (let i = 0; i < f.beats.length; i++) {
+        const beat = itemAt(f.beats, i);
+        if (!beat.bar) continue;
+        this.barCount[i] = ++bar;
+        this.previousBar[i] = previous;
+        previous = beat.t;
+      }
+    }
+    if (beatsChanged || this.speed !== f.lookaheadMs) {
+      const capacity = windowCapacity(f.beats, f.lookaheadMs * 1.05 + 0.001);
+      this.beats.reserve(capacity);
+      this.fretShadows.reserve(capacity);
+      this.markers.reserve(capacity * 2);
     }
     this.speed = f.lookaheadMs;
   }
@@ -111,10 +146,33 @@ export class Notes {
       const s = depthScale(z),
         line = this.beats.take();
       line.position.set(g.x(s, -1), g.y(s));
-      line.setSize(2 * g.halfW * s, b.bar ? 2 * s : 1);
-      line.alpha = b.bar ? 0.22 : 0.07;
+      const width = 2 * g.halfW * s;
+      const fade = Math.min(1, (1 - z) * 4);
+      line.setSize(width, b.bar ? 2.2 * s + 0.5 : 1);
+      line.tint = b.bar ? 0xe4e4e7 : 0xffdcbe;
+      line.alpha = (b.bar ? 0.55 : 0.06) * fade;
+      if (!b.bar) continue;
+      const shadow = this.fretShadows.take();
+      shadow.position.set(line.x, line.y + 1.5 * s);
+      shadow.setSize(width, 3 * s + 1);
+      shadow.alpha = fade * 0.5;
+      const bar = itemAt(this.barCount, i);
+      if (bar % 2 !== 0) continue;
+      const mid = ((itemAt(this.previousBar, i) + b.t) / 2 - time) / speed;
+      if (mid <= -0.05) continue;
+      const scale = depthScale(mid);
+      const double = bar % 8 === 0;
+      for (let j = 0; j < (double ? 2 : 1); j++) {
+        const marker = this.markers.take();
+        const radius = g.halfW * 0.045 * scale;
+        marker.position.set(g.x(scale, double ? j * 0.4 - 0.2 : 0), g.y(scale));
+        marker.setSize(radius * 2, radius);
+        marker.alpha = 0.3 * Math.min(1, (1 - mid) * 4);
+      }
     }
     this.beats.finish();
+    this.fretShadows.finish();
+    this.markers.finish();
     if (f.mode === "play") {
       // Prefix maximum end times keep long sustains visible past any number
       // of newer notes. Binary search works after seeks in either direction.

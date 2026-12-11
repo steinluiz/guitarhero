@@ -9,7 +9,7 @@ import {
 import { itemAt } from "./layout.ts";
 import { HighwayUnsupportedError } from "./renderer.ts";
 
-export const HUD_FONT = "Inter, system-ui, sans-serif";
+export const HUD_FONT = "Oswald, Inter, system-ui, sans-serif";
 
 // A changing BitmapText rebuilds its internal Graphics and glyph layout. Bake
 // the eleven numeric glyphs once, then only move sprites and swap atlas frames.
