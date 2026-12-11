@@ -140,6 +140,14 @@ export const ui = {
   spread: (n: number, spread: number) =>
     `${n} batidas · variação de ${spread} ms`,
   calibrateFirst: "Calibre o atraso do seu dispositivo antes de jogar.",
+  brand: "Palco",
+  tagline: "Rock ao vivo",
+  gpuOff: "Aceleração de hardware desligada.",
+  gpuHelp: "O jogo pode travar ou perder o sincronismo. Ative em",
+  gpuSetting:
+    "Configurações → Sistema → “Usar aceleração gráfica quando disponível”",
+  gpuRestart: "e reinicie o navegador.",
+  gpuDismiss: "Fechar aviso",
 } as const;
 
 export const errorText = (error: unknown) =>

@@ -7,6 +7,24 @@
     format("woff2");
 }
 
+@font-face {
+  font-family: Oswald;
+  font-style: normal;
+  font-weight: 200 700;
+  font-display: swap;
+  src: url("@fontsource-variable/oswald/files/oswald-latin-wght-normal.woff2")
+    format("woff2");
+}
+
+@font-face {
+  font-family: "Metal Mania";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("@fontsource/metal-mania/files/metal-mania-latin-400-normal.woff2")
+    format("woff2");
+}
+
 /* Tema: palco de rock. Preto, metal escovado, fogo e luz de palco. */
 :root {
   --bg: #070606;
@@ -1035,11 +1053,6 @@ button.ghost {
   .room {
     grid-template-columns: 1fr;
   }
-}
-
-button:hover:not(:disabled),
-.button:hover {
-  background: rgba(255, 255, 255, 0.12);
 }
 
 /* Dificuldade escolhida pelo dono: os outros veem a escolha, mas não mudam. */

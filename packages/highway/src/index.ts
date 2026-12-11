@@ -13,12 +13,14 @@ export const createHighway = async ({
   maxDpr = 2,
 }: HighwayOptions): Promise<Highway & { canvas: HTMLCanvasElement }> => {
   const resolution = () => Math.min(window.devicePixelRatio || 1, 2, maxDpr);
-  // Use any Inter faces declared by the host before baking glyphs into atlases.
-  await Promise.all(
-    [500, 600, 700, 800].map((weight) =>
+  // Use any faces declared by the host before baking glyphs into atlases.
+  await Promise.all([
+    ...[500, 600, 700, 800].flatMap((weight) => [
       document.fonts.load(`${weight} 16px Inter`).catch(() => []),
-    ),
-  );
+      document.fonts.load(`${weight} 16px Oswald`).catch(() => []),
+    ]),
+    document.fonts.load('400 16px "Metal Mania"').catch(() => []),
+  ]);
   const { renderer, canvas } = await selectRenderer(template, resolution());
   const art = makeArt(),
     g = new Projection(),
@@ -26,7 +28,7 @@ export const createHighway = async ({
   const track = stage.addChild(new Track());
   const effects = new Effects(art, g),
     notes = new Notes(g, art, renderer.type === RendererType.CANVAS),
-    hud = new Hud(art);
+    hud = new Hud();
   stage.addChild(
     notes.beatsLayer,
     effects.buttons,

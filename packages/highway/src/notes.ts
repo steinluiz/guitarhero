@@ -16,14 +16,31 @@ import {
 } from "./layout.ts";
 import type { HighwayFrame } from "./types.ts";
 
+const SINGLE_INLAY = [0] as const;
+const DOUBLE_INLAY = [-0.2, 0.2] as const;
+
 export class Notes {
   readonly beatsLayer = new Container();
   readonly layer = new Container();
   private readonly tails = this.layer.addChild(new Container());
   private readonly heads = this.layer.addChild(new Container());
-  private readonly beats = new DisplayPool(() =>
-    this.beatsLayer.addChild(new Sprite(Texture.WHITE)),
-  );
+  // Beat lines; bars become metal frets (shadow below, metal on top).
+  private readonly beats = new DisplayPool(() => {
+    const view = this.beatsLayer.addChild(new Container());
+    const shadow = view.addChild(new Sprite(Texture.WHITE));
+    shadow.tint = 0;
+    const metal = view.addChild(new Sprite(Texture.WHITE));
+    return Object.assign(view, { shadow, metal });
+  });
+  // Fretboard inlays between frets: one every 2 bars, double every 8.
+  private readonly inlays = new DisplayPool(() => {
+    const dot = this.beatsLayer.addChild(new Sprite(this.art.dot));
+    dot.anchor.set(0.5);
+    dot.tint = 0xfaf5eb;
+    return dot;
+  });
+  private barNumber = new Int32Array(0);
+  private previousBar = new Int32Array(0);
   private readonly ribbons;
   private readonly gems;
   private notes: HighwayFrame["notes"] | null = null;
@@ -88,9 +105,25 @@ export class Notes {
       this.gems.reserve(capacity);
       this.ribbons.reserve(Math.min(f.notes.length, capacity + this.overlap));
     }
+    if (this.beatMap !== f.beats) {
+      this.barNumber = new Int32Array(f.beats.length);
+      this.previousBar = new Int32Array(f.beats.length);
+      let bars = 0,
+        last = -1;
+      for (let i = 0; i < f.beats.length; i++) {
+        this.previousBar[i] = last;
+        if (itemAt(f.beats, i).bar) {
+          bars++;
+          last = i;
+        }
+        this.barNumber[i] = bars;
+      }
+    }
     if (this.beatMap !== f.beats || this.speed !== f.lookaheadMs) {
       this.beatMap = f.beats;
-      this.beats.reserve(windowCapacity(f.beats, f.lookaheadMs * 1.05 + 0.001));
+      const capacity = windowCapacity(f.beats, f.lookaheadMs * 1.05 + 0.001);
+      this.beats.reserve(capacity);
+      this.inlays.reserve(capacity * 2);
     }
     this.speed = f.lookaheadMs;
   }
@@ -109,12 +142,47 @@ export class Notes {
         z = (b.t - time) / speed;
       if (z > 1) break;
       const s = depthScale(z),
+        y = g.y(s),
+        left = g.x(s, -1),
+        width = 2 * g.halfW * s,
+        fade = Math.min(1, (1 - z) * 4), // fades into the horizon
         line = this.beats.take();
-      line.position.set(g.x(s, -1), g.y(s));
-      line.setSize(2 * g.halfW * s, b.bar ? 2 * s : 1);
-      line.alpha = b.bar ? 0.22 : 0.07;
+      if (!b.bar) {
+        line.shadow.visible = false;
+        line.metal.tint = 0xffdcbe;
+        line.metal.alpha = 0.06 * fade;
+        line.metal.position.set(left, y - 0.5);
+        line.metal.setSize(width, 1);
+        continue;
+      }
+      const shadow = 3 * s + 1,
+        metal = 2.2 * s + 0.5;
+      line.shadow.visible = true;
+      line.shadow.alpha = 0.5 * fade;
+      line.shadow.position.set(left, y + 1.5 * s - shadow / 2);
+      line.shadow.setSize(width, shadow);
+      line.metal.tint = 0xe4e4e7;
+      line.metal.alpha = 0.55 * fade;
+      line.metal.position.set(left, y - metal / 2);
+      line.metal.setSize(width, metal);
+      const bar = itemAt(this.barNumber, i),
+        previous = itemAt(this.previousBar, i);
+      if (previous < 0 || bar % 2 !== 0) continue;
+      const mz = ((itemAt(f.beats, previous).t - time) / speed + z) / 2;
+      if (mz <= -0.05) continue;
+      const ms = depthScale(mz),
+        r = g.halfW * 0.045 * ms,
+        alpha = 0.3 * Math.min(1, (1 - mz) * 4);
+      for (const dx of bar % 8 === 0 ? DOUBLE_INLAY : SINGLE_INLAY) {
+        const dot = this.inlays.take();
+        dot.position.set(g.x(ms, dx), g.y(ms));
+        // the dot tile is 160 px wide around a 77 px radius disc
+        dot.setSize((r * 2 * 160) / 154, (r * 160) / 154);
+        dot.alpha = alpha;
+      }
     }
     this.beats.finish();
+    this.inlays.finish();
     if (f.mode === "play") {
       // Prefix maximum end times keep long sustains visible past any number
       // of newer notes. Binary search works after seeks in either direction.

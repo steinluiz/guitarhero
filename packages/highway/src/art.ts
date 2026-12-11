@@ -1,4 +1,5 @@
 import { Rectangle, Texture } from "pixi.js";
+import { HUD_FONT } from "./counter.ts";
 import { COLORS, POWER } from "./layout.ts";
 import { HighwayUnsupportedError } from "./renderer.ts";
 
@@ -99,6 +100,13 @@ export function makeArt() {
         const held = (state & 1) !== 0;
         const flash = (state & 2) !== 0;
         const press = held ? 3.84 : 0;
+        // chrome bezel
+        const chrome = ctx.createLinearGradient(0, -33.6, 0, 38.4);
+        chrome.addColorStop(0, "#fafafa");
+        chrome.addColorStop(0.45, "#71717a");
+        chrome.addColorStop(0.55, "#3f3f46");
+        chrome.addColorStop(1, "#d4d4d8");
+        ellipse(4.8, 54.72, 31.68, chrome);
         ellipse(6.72, 48, 26.4, shade(color, -0.55));
         ellipse(press, 48, 26.4, css(color));
         const gradient = ctx.createRadialGradient(0, press, 0, 0, press, 34.56);
@@ -113,7 +121,7 @@ export function makeArt() {
         ellipse(press, 34.56, 19.2, gradient);
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.font = "700 20px Inter, system-ui, sans-serif";
+        ctx.font = `700 20px ${HUD_FONT}`;
         ctx.fillStyle =
           held || flash ? "rgba(10,10,18,.8)" : "rgba(255,255,255,.55)";
         ctx.fillText("ASJKL".charAt(lane), 0, press + 1);
@@ -151,6 +159,19 @@ export function makeArt() {
       ctx.fill();
     }),
   );
+  // Flames live in their own canvas: the Canvas particle adaptor samples from
+  // the source origin, so they cannot share the atlas with the spark dot.
+  const flameCanvas = document.createElement("canvas");
+  flameCanvas.width = flameCanvas.height = 64;
+  const flameCtx = flameCanvas.getContext("2d");
+  if (!flameCtx) throw new HighwayUnsupportedError();
+  const flameGrad = flameCtx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  flameGrad.addColorStop(0, "rgba(255,255,255,0.85)");
+  flameGrad.addColorStop(0.35, "rgba(255,255,255,0.6)");
+  flameGrad.addColorStop(1, "rgba(255,255,255,0)");
+  flameCtx.fillStyle = flameGrad;
+  flameCtx.fillRect(0, 0, 64, 64);
+  const flame = Texture.from(flameCanvas);
   return {
     gems,
     stars,
@@ -159,9 +180,11 @@ export function makeArt() {
     dot,
     ring,
     bursts,
+    flame,
     destroy() {
       for (const texture of frames) texture.destroy();
       atlas.destroy(true);
+      flame.destroy(true);
     },
   };
 }

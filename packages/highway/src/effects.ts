@@ -4,6 +4,9 @@ import type { Art } from "./art.ts";
 import { COLORS, itemAt, laneX, POWER, type Projection } from "./layout.ts";
 import type { HighwayFrame } from "./types.ts";
 
+const FIRE = [0xfde047, 0xfb923c, 0xf97316, 0xef4444] as const;
+const BLUE_FIRE = [0xecfeff, 0xa5f3fc, 0x67e8f9, 0x3b82f6] as const;
+
 function sprite(group: Container, texture: Sprite["texture"]) {
   const view = group.addChild(new Sprite(texture));
   view.anchor.set(0.5);
@@ -20,7 +23,10 @@ export class Effects {
   private readonly rings;
   private readonly sparks;
   private readonly cloud: ParticleContainer;
+  private readonly flames;
+  private readonly fire: ParticleContainer;
   private nextSpark = 0;
+  private nextFlame = 0;
   private nextRing = 0;
   private pending = 0;
   private readonly hits = Array.from({ length: 400 }, () => ({
@@ -85,6 +91,33 @@ export class Effects {
         decay: 0,
       };
     });
+    this.fire = this.layer.addChild(
+      new ParticleContainer({
+        texture: art.flame,
+        blendMode: "add",
+        dynamicProperties: { position: true, vertex: true, color: true },
+      }),
+    );
+    this.flames = Array.from({ length: 300 }, () => {
+      const view = new Particle({
+        texture: art.flame,
+        anchorX: 0.5,
+        anchorY: 0.5,
+        scaleX: 0,
+        scaleY: 0,
+        alpha: 0,
+      });
+      return {
+        view,
+        born: -Infinity,
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        size: 0,
+        decay: 0,
+      };
+    });
   }
 
   press(lane: number, now: number) {
@@ -128,12 +161,31 @@ export class Effects {
     }
   }
 
+  // Flames rising from the button (blue while power is active).
+  private flame(lane: number, count: number, now: number, power: boolean) {
+    const g = this.g,
+      k = g.halfW / 300,
+      palette = power ? BLUE_FIRE : FIRE;
+    for (let i = 0; i < count; i++) {
+      const p = itemAt(this.flames, this.nextFlame++ % this.flames.length);
+      p.x = g.x(1, laneX(lane)) + (Math.random() - 0.5) * g.halfW * 0.16;
+      p.y = g.strikeY - Math.random() * 6 * k;
+      p.vx = (Math.random() - 0.5) * 60 * k;
+      p.vy = -(140 + Math.random() * 220) * k;
+      p.born = now;
+      p.decay = 1.8 + Math.random() * 1.6;
+      p.size = (9 + Math.random() * 14) * k;
+      p.view.tint = itemAt(palette, Math.floor(Math.random() * palette.length));
+    }
+  }
+
   sustain(lane: number, frame: HighwayFrame) {
-    if (
-      frame.phase === "playing" &&
-      Math.random() < Math.min(0.1, (frame.nowMs - this.lastNow) / 1000) * 40
-    )
+    if (frame.phase !== "playing") return;
+    const dt = Math.min(0.1, (frame.nowMs - this.lastNow) / 1000);
+    if (Math.random() < dt * 40)
       this.spawn(lane, 1, 0.6, frame.nowMs, frame.stats.powerActive);
+    if (Math.random() < dt * 30)
+      this.flame(lane, 1, frame.nowMs, frame.stats.powerActive);
   }
 
   draw(f: HighwayFrame, idle: boolean) {
@@ -150,6 +202,7 @@ export class Effects {
       if (!e) continue;
       const star = f.notes[e.noteIndex]?.starPhrase != null;
       this.spawn(e.lane, star ? 26 : 16, 1, hit.now, f.stats.powerActive);
+      this.flame(e.lane, star ? 22 : 14, hit.now, f.stats.powerActive);
       const ring = itemAt(this.rings, this.nextRing++ % this.rings.length);
       ring.lane = e.lane;
       ring.born = hit.now;
@@ -191,7 +244,7 @@ export class Effects {
       const b = 1 - (now - l.hitAt) * 0.006;
       l.burst.visible = b > 0;
       if (b > 0) {
-        l.burst.texture = itemAt(this.art.bursts, f.stats.powerActive ? 5 : i);
+        l.burst.texture = itemAt(this.art.bursts, f.stats.powerActive ? 5 : 4);
         l.burst.position.set(x, g.strikeY);
         l.burst.setSize(g.halfW * 0.16, g.halfW * 0.9 * (0.6 + 0.4 * b));
         l.burst.alpha = b;
@@ -230,6 +283,30 @@ export class Effects {
     // count needs new static vertices; positions, sizes and colors are dynamic.
     if (live > previousCount) this.cloud.update();
     this.cloud.visible = live > 0;
+    let burning = 0;
+    const flames = this.fire.particleChildren;
+    const previousFlames = flames.length;
+    for (let i = 0; i < this.flames.length; i++) {
+      const p = itemAt(this.flames, i);
+      if (p.born === -Infinity) continue;
+      const age = (now - p.born) / 1000,
+        life = 1 - age * p.decay;
+      if (life <= 0) {
+        p.born = -Infinity;
+        continue;
+      }
+      flames[burning++] = p.view;
+      p.view.x = p.x + p.vx * age;
+      // fire rises (-120 px/s^2) where sparks fall
+      p.view.y = p.y + p.vy * age - 60 * age * age;
+      const rad = p.size * (0.4 + life * 0.8);
+      p.view.scaleX = (rad * 0.7) / 32;
+      p.view.scaleY = rad / 32;
+      p.view.alpha = life * 0.7;
+    }
+    flames.length = burning;
+    if (burning > previousFlames) this.fire.update();
+    this.fire.visible = burning > 0;
     this.layer.visible = !idle;
     this.lastNow = now;
   }

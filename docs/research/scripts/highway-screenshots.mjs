@@ -18,6 +18,8 @@ try {
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.addInitScript(() => {
+    // Headless Chromium renders in software; keep the GPU banner out of the captures.
+    try { localStorage.setItem("palco.gpuWarningDismissed", "1"); } catch {}
     let state = 49;
     Math.random = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
   });
@@ -31,7 +33,7 @@ try {
   }));
   await page.goto(legacyUrl);
   await page.evaluate(async () => {
-    await Promise.all([500, 600, 700, 800].map(w => document.fonts.load(`${w} 16px Inter`).catch(() => [])));
+    await Promise.all([500, 600, 700, 800].flatMap(w => [document.fonts.load(`${w} 16px Inter`).catch(() => []), document.fonts.load(`${w} 16px Oswald`).catch(() => []), document.fonts.load(`400 16px "Metal Mania"`).catch(() => [])]));
     const { Game } = await import("/src/game.js");
     const start = Game.prototype.start;
     Game.prototype.start = function(options) {

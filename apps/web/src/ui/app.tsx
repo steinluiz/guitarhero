@@ -179,6 +179,10 @@ export function App() {
         ) : screen === "menu" || screen === "mp" ? (
           <div className="overlay" id={screen}>
             <div className="panel menu">
+              <div className="brand">
+                <b>{ui.brand}</b>
+                <span>{ui.tagline}</span>
+              </div>
               <div className="tabs">
                 <button
                   type="button"

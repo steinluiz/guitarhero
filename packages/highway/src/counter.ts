@@ -1,4 +1,5 @@
 import {
+  CanvasTextMetrics,
   Container,
   type DestroyOptions,
   Rectangle,
@@ -9,7 +10,8 @@ import {
 import { itemAt } from "./layout.ts";
 import { HighwayUnsupportedError } from "./renderer.ts";
 
-export const HUD_FONT = "Inter, system-ui, sans-serif";
+export const HUD_FONT = "Oswald, Inter, system-ui, sans-serif";
+export const ROCK_FONT = '"Metal Mania", Oswald, serif';
 
 // A changing BitmapText rebuilds its internal Graphics and glyph layout. Bake
 // the eleven numeric glyphs once, then only move sprites and swap atlas frames.
@@ -24,7 +26,12 @@ export function numericAtlas(size: number, weight: string) {
   canvas.height = cell * resolution;
   ctx.scale(resolution, resolution);
   ctx.font = `${weight} ${size}px ${HUD_FONT}`;
+  // Distance from the cell middle down to the alphabetic baseline, so text
+  // drawn beside the digits can share their baseline.
+  ctx.textBaseline = "alphabetic";
+  const ascent = ctx.measureText("0").fontBoundingBoxAscent;
   ctx.textBaseline = "middle";
+  const baseline = ascent - ctx.measureText("0").fontBoundingBoxAscent;
   ctx.fillStyle = "white";
   const atlas = Texture.from(canvas);
   atlas.source.resolution = resolution;
@@ -39,6 +46,7 @@ export function numericAtlas(size: number, weight: string) {
   });
   return {
     glyphs,
+    baseline,
     destroy() {
       for (const glyph of glyphs) glyph.texture.destroy();
       atlas.destroy(true);
@@ -80,6 +88,13 @@ export class Counter extends Container {
     this.prefix = this.addChild(new Text({ text: prefix, style }));
     this.suffix = this.addChild(new Text({ text: suffix, style }));
     this.prefix.anchor.y = this.suffix.anchor.y = 0.5;
+    // Text is centred on its ascent+descent box; move its baseline onto the
+    // atlas glyphs' baseline (tall fonts like Oswald otherwise drift apart).
+    const font = CanvasTextMetrics.measureFont(
+      `${weight} ${size}px ${HUD_FONT}`,
+    );
+    this.prefix.y = this.suffix.y =
+      this.atlas.baseline - (font.ascent - font.descent) / 2;
     this.prefix.visible = !!prefix;
     this.suffix.visible = !!suffix;
     const make = (index: number) => {
