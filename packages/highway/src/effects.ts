@@ -1,7 +1,7 @@
 import type { EngineEvent } from "@gh/engine";
 import { Container, Particle, ParticleContainer, Sprite } from "pixi.js";
 import type { Art } from "./art.ts";
-import { COLORS, laneX, POWER, type Projection } from "./layout.ts";
+import { COLORS, itemAt, laneX, POWER, type Projection } from "./layout.ts";
 import type { HighwayFrame } from "./types.ts";
 
 function sprite(group: Container, texture: Sprite["texture"]) {
@@ -37,10 +37,10 @@ export class Effects {
       const glow = sprite(this.buttons, art.glow);
       glow.blendMode = "add";
       glow.tint = color;
-      const button = sprite(this.buttons, art.buttons[i]![0]!);
+      const button = sprite(this.buttons, itemAt(itemAt(art.buttons, i), 0));
       const miss = sprite(this.buttons, art.dot);
       miss.tint = 0x7f1d1d;
-      const burst = sprite(this.layer, art.bursts[i]!);
+      const burst = sprite(this.layer, itemAt(art.bursts, i));
       burst.anchor.set(0.5, 1);
       burst.blendMode = "add";
       return {
@@ -72,8 +72,8 @@ export class Effects {
         anchorY: 0.5,
         scaleX: 0,
         scaleY: 0,
+        alpha: 0,
       });
-      this.cloud.addParticle(view);
       return {
         view,
         born: -Infinity,
@@ -92,12 +92,11 @@ export class Effects {
     if (state) state.pressAt = now;
   }
   push(events: readonly EngineEvent[], now: number) {
-    for (let i = 0; i < events.length; i++) {
-      const e = events[i]!;
-      if (e.type === "miss") this.lanes[e.lane]!.missAt = now;
+    for (const e of events) {
+      if (e.type === "miss") itemAt(this.lanes, e.lane).missAt = now;
       else if (e.type === "hit") {
-        this.lanes[e.lane]!.hitAt = now;
-        const slot = this.hits[this.pending++ % this.hits.length]!;
+        itemAt(this.lanes, e.lane).hitAt = now;
+        const slot = itemAt(this.hits, this.pending++ % this.hits.length);
         slot.event = e;
         slot.now = now;
       } else if (e.type === "phraseComplete" || e.type === "powerActivated")
@@ -114,7 +113,7 @@ export class Effects {
   ) {
     const g = this.g;
     for (let i = 0; i < count; i++) {
-      const p = this.sparks[this.nextSpark++ % this.sparks.length]!;
+      const p = itemAt(this.sparks, this.nextSpark++ % this.sparks.length);
       const angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 0.9;
       const speed = ((180 + Math.random() * 320) * force * g.halfW) / 300;
       p.x = g.x(1, laneX(lane)) + (Math.random() - 0.5) * g.halfW * 0.12;
@@ -125,7 +124,7 @@ export class Effects {
       p.decay = 1.6 + Math.random() * 1.6;
       p.size = ((1.5 + Math.random() * 2.5) * g.halfW) / 300;
       p.view.tint =
-        Math.random() < 0.35 ? 0xffffff : power ? POWER : COLORS[lane]!;
+        Math.random() < 0.35 ? 0xffffff : power ? POWER : itemAt(COLORS, lane);
     }
   }
 
@@ -146,11 +145,12 @@ export class Effects {
       i < this.pending;
       i++
     ) {
-      const hit = this.hits[i % this.hits.length]!,
-        e = hit.event!;
+      const hit = itemAt(this.hits, i % this.hits.length),
+        e = hit.event;
+      if (!e) continue;
       const star = f.notes[e.noteIndex]?.starPhrase != null;
       this.spawn(e.lane, star ? 26 : 16, 1, hit.now, f.stats.powerActive);
-      const ring = this.rings[this.nextRing++ % this.rings.length]!;
+      const ring = itemAt(this.rings, this.nextRing++ % this.rings.length);
       ring.lane = e.lane;
       ring.born = hit.now;
       ring.view.tint = star ? POWER : COLORS[e.lane];
@@ -158,7 +158,7 @@ export class Effects {
     }
     this.pending = 0;
     for (let i = 0; i < 5; i++) {
-      const l = this.lanes[i]!,
+      const l = itemAt(this.lanes, i),
         x = g.x(1, laneX(i));
       const held = !idle && !!f.heldLanes[i];
       const flash = idle
@@ -168,8 +168,10 @@ export class Effects {
             1 - (now - l.hitAt) * 0.004,
             0.6 - (now - l.pressAt) * 0.004,
           );
-      l.button.texture =
-        this.art.buttons[i]![Number(held) + (flash > 0.5 ? 2 : 0)]!;
+      l.button.texture = itemAt(
+        itemAt(this.art.buttons, i),
+        Number(held) + (flash > 0.5 ? 2 : 0),
+      );
       l.button.visible = true;
       l.button.position.set(x, g.strikeY);
       l.button.scale.set(radius / 48);
@@ -189,15 +191,15 @@ export class Effects {
       const b = 1 - (now - l.hitAt) * 0.006;
       l.burst.visible = b > 0;
       if (b > 0) {
-        l.burst.texture = this.art.bursts[f.stats.powerActive ? 5 : i]!;
+        l.burst.texture = itemAt(this.art.bursts, f.stats.powerActive ? 5 : i);
         l.burst.position.set(x, g.strikeY);
         l.burst.setSize(g.halfW * 0.16, g.halfW * 0.9 * (0.6 + 0.4 * b));
         l.burst.alpha = b;
       }
     }
     for (let i = 0; i < this.rings.length; i++) {
-      const r = this.rings[i]!,
-        life = 1 - (now - r.born) * 0.0032;
+      const r = itemAt(this.rings, i);
+      const life = 1 - (now - r.born) * 0.0032;
       r.view.visible = life > 0;
       if (life <= 0) continue;
       const diameter = radius * 2 * (1 + (1 - life) * 1.3);
@@ -206,22 +208,27 @@ export class Effects {
       r.view.alpha = life;
     }
     let live = 0;
+    const particles = this.cloud.particleChildren;
+    const previousCount = particles.length;
     for (let i = 0; i < this.sparks.length; i++) {
-      const p = this.sparks[i]!;
+      const p = itemAt(this.sparks, i);
       if (p.born === -Infinity) continue;
       const age = (now - p.born) / 1000,
         life = 1 - age * p.decay;
       if (life <= 0) {
         p.born = -Infinity;
-        p.view.scaleX = p.view.scaleY = 0;
         continue;
       }
-      live++;
+      particles[live++] = p.view;
       p.view.x = p.x + p.vx * age;
       p.view.y = p.y + p.vy * age + 450 * age * age;
       p.view.scaleX = p.view.scaleY = (p.size * (1 + life)) / 154;
       p.view.alpha = Math.min(1, life * 1.5);
     }
+    particles.length = live;
+    // All slots share the same static UVs and rotation. Only an increase in
+    // count needs new static vertices; positions, sizes and colors are dynamic.
+    if (live > previousCount) this.cloud.update();
     this.cloud.visible = live > 0;
     this.layer.visible = !idle;
     this.lastNow = now;

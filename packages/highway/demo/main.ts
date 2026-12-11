@@ -4,6 +4,7 @@ import {
   type HighwayFrame,
   type HighwayPhase,
 } from "../src/index.ts";
+import { itemAt } from "../src/layout.ts";
 
 type View = HighwayPhase | "record" | "scoreboard";
 const scoreboard = [
@@ -18,9 +19,12 @@ function dispatch(type: string, code: string) {
 type MutableFrame = { -readonly [K in keyof HighwayFrame]: HighwayFrame[K] };
 
 export async function startDemo(chart: Chart, makeEngine: () => Engine) {
-  const canvas = document.querySelector<HTMLCanvasElement>("#highway")!;
-  const select = document.querySelector<HTMLSelectElement>("#phase")!;
-  const start = document.querySelector<HTMLButtonElement>("#start")!;
+  const canvas = document.querySelector<HTMLCanvasElement>("#highway");
+  const phaseSelect = document.querySelector<HTMLSelectElement>("#phase");
+  const start = document.querySelector<HTMLButtonElement>("#start");
+  if (!canvas || !phaseSelect || !start)
+    throw new Error("Controles da pista ausentes.");
+  const select = phaseSelect;
   const highway = await createHighway({ canvas });
   let engine = makeEngine(),
     next = 0,
@@ -70,11 +74,12 @@ export async function startDemo(chart: Chart, makeEngine: () => Engine) {
   window.addEventListener("keyup", keyboard);
   function autoplay() {
     for (let i = 0; i < 5; i++)
-      if (held[i] && song >= release[i]!) dispatch("keyup", codes[i]!);
-    while (next < chart.notes.length && chart.notes[next]!.t <= song) {
-      const n = chart.notes[next++]!;
-      if (held[n.lane]) dispatch("keyup", codes[n.lane]!);
-      dispatch("keydown", codes[n.lane]!);
+      if (held[i] && song >= itemAt(release, i))
+        dispatch("keyup", itemAt(codes, i));
+    while (next < chart.notes.length && itemAt(chart.notes, next).t <= song) {
+      const n = itemAt(chart.notes, next++);
+      if (held[n.lane]) dispatch("keyup", itemAt(codes, n.lane));
+      dispatch("keydown", itemAt(codes, n.lane));
       release[n.lane] = n.t + Math.max(40, n.len);
     }
     if (frame.stats.power >= 0.5 && !frame.stats.powerActive)
@@ -165,7 +170,8 @@ export async function startDemo(chart: Chart, makeEngine: () => Engine) {
     const playPreview =
       state === "playing" || state === "scoreboard" || state === "paused";
     const from = playPreview ? target - 4200 : target;
-    while (next < chart.notes.length && chart.notes[next]!.t < from) next++;
+    while (next < chart.notes.length && itemAt(chart.notes, next).t < from)
+      next++;
     if (playPreview) {
       // Rehearse four seconds of the same chart before freezing a preview.
       const displayNow = now;

@@ -1,15 +1,61 @@
-import { BitmapText, Container } from "pixi.js";
+import {
+  Container,
+  type DestroyOptions,
+  Rectangle,
+  Sprite,
+  Text,
+  Texture,
+} from "pixi.js";
+import { itemAt } from "./layout.ts";
+import { HighwayUnsupportedError } from "./renderer.ts";
 
-// Lay out decimal glyphs directly so a scoring sustain never formats a new
-// string or asks Pixi to shape a different line of text each animation frame.
+export const HUD_FONT = "Inter, system-ui, sans-serif";
+
+// A changing BitmapText rebuilds its internal Graphics and glyph layout. Bake
+// the eleven numeric glyphs once, then only move sprites and swap atlas frames.
+function numericAtlas(size: number, weight: string) {
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new HighwayUnsupportedError();
+  const resolution = 2,
+    cell = size * 2,
+    chars = "0123456789.";
+  canvas.width = cell * chars.length * resolution;
+  canvas.height = cell * resolution;
+  ctx.scale(resolution, resolution);
+  ctx.font = `${weight} ${size}px ${HUD_FONT}`;
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "white";
+  const atlas = Texture.from(canvas);
+  atlas.source.resolution = resolution;
+  const glyphs = Array.from(chars, (char, i) => {
+    ctx.fillText(char, i * cell + 1, cell / 2);
+    const advance = ctx.measureText(char).width;
+    const texture = new Texture({
+      source: atlas.source,
+      frame: new Rectangle(i * cell, 0, Math.ceil(advance) + 2, cell),
+    });
+    return { advance, texture };
+  });
+  return {
+    glyphs,
+    destroy() {
+      for (const glyph of glyphs) glyph.texture.destroy();
+      atlas.destroy(true);
+    },
+  };
+}
+
 export class Counter extends Container {
-  private readonly digits: BitmapText[] = [];
-  private readonly separators: BitmapText[] = [];
-  private readonly prefix: BitmapText;
-  private readonly suffix: BitmapText;
+  private readonly digits: Sprite[] = [];
+  private readonly separators: Sprite[] = [];
+  private readonly prefix: Text;
+  private readonly suffix: Text;
+  private readonly atlas;
   private readonly grouped: boolean;
   private readonly centered: boolean;
   private value = -1;
+
   constructor(
     size: number,
     weight: "600" | "700" | "800",
@@ -21,28 +67,29 @@ export class Counter extends Container {
     super();
     this.grouped = grouped;
     this.centered = centered;
+    this.atlas = numericAtlas(size, weight);
     const style = {
-      fontFamily: ["Inter", "system-ui", "sans-serif"],
-      fontSize: size,
+      fontFamily: HUD_FONT,
       fontWeight: weight,
+      fontSize: size,
       fill: 0xffffff,
     };
-    const make = (text: string) => {
-      const glyph = this.addChild(new BitmapText({ text, style }));
-      glyph.anchor.set(0, 0.5);
-      return glyph;
+    this.prefix = this.addChild(new Text({ text: prefix, style }));
+    this.suffix = this.addChild(new Text({ text: suffix, style }));
+    this.prefix.anchor.y = this.suffix.anchor.y = 0.5;
+    this.prefix.visible = !!prefix;
+    this.suffix.visible = !!suffix;
+    const make = (index: number) => {
+      const sprite = this.addChild(
+        new Sprite(itemAt(this.atlas.glyphs, index).texture),
+      );
+      sprite.anchor.y = 0.5;
+      sprite.visible = false;
+      return sprite;
     };
-    this.prefix = make(prefix);
-    this.suffix = make(suffix);
     for (let i = 0; i < 16; i++) {
-      const glyph = make("0");
-      glyph.visible = false;
-      this.digits.push(glyph);
-      if (grouped && i % 3 === 2) {
-        const dot = make(".");
-        dot.visible = false;
-        this.separators.push(dot);
-      }
+      this.digits.push(make(0));
+      if (grouped && i % 3 === 2) this.separators.push(make(10));
     }
   }
   setValue(value: number) {
@@ -54,27 +101,32 @@ export class Counter extends Container {
       points = 0,
       n = Math.max(0, value);
     do {
-      const digit = this.digits[used]!;
+      const digit = itemAt(this.digits, used++),
+        glyph = itemAt(this.atlas.glyphs, n % 10);
       digit.visible = true;
-      digit.text = "0123456789"[n % 10]!;
-      left -= digit.width;
-      digit.x = left;
-      used++;
+      digit.texture = glyph.texture;
+      left -= glyph.advance;
+      digit.x = left - 1;
       n = Math.floor(n / 10);
       if (this.grouped && used % 3 === 0 && n > 0) {
-        const dot = this.separators[points++]!;
+        const dot = itemAt(this.separators, points++);
         dot.visible = true;
-        left -= dot.width;
-        dot.x = left;
+        left -= itemAt(this.atlas.glyphs, 10).advance;
+        dot.x = left - 1;
       }
     } while (n > 0 && used < this.digits.length);
     for (let i = used; i < this.digits.length; i++)
-      this.digits[i]!.visible = false;
+      itemAt(this.digits, i).visible = false;
     for (let i = points; i < this.separators.length; i++)
-      this.separators[i]!.visible = false;
-    this.prefix.x = left - this.prefix.width;
+      itemAt(this.separators, i).visible = false;
+    this.prefix.x = left - (this.prefix.visible ? this.prefix.width : 0);
     this.pivot.x = this.centered
-      ? (this.prefix.x + this.suffix.width) / 2
+      ? (this.prefix.x + (this.suffix.visible ? this.suffix.width : 0)) / 2
       : this.prefix.x;
+  }
+
+  override destroy(options?: DestroyOptions) {
+    super.destroy(options);
+    this.atlas.destroy();
   }
 }

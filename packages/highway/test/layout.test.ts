@@ -4,6 +4,7 @@ import type { NoteState } from "@gh/engine";
 import {
   DisplayPool,
   depthScale,
+  itemAt,
   laneX,
   lowerBound,
   Projection,
@@ -72,7 +73,7 @@ test("notes at both projection edges and on all lanes of a chord survive a seek"
   function visible(time: number) {
     const hits = [];
     for (let i = lowerBound(notes, time - 12); i < notes.length; i++) {
-      const n = notes[i]!;
+      const n = itemAt(notes, i);
       if (n.t > time + 100) break;
       if (visibleGem(n, (n.t - time) / 100)) hits.push(i);
     }
