@@ -37,6 +37,7 @@ export async function runSuite(browser: Browser, base: string) {
     );
     const page = await context.newPage();
     page.setDefaultTimeout(18000);
+    page.setDefaultNavigationTimeout(60000);
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("console", (m) => {
       if (m.type() === "error" || /Divergência de pontuação/.test(m.text()))
@@ -221,6 +222,7 @@ export async function runSuite(browser: Browser, base: string) {
     await page.keyboard.type("ask");
     assert.equal(await page.locator("#typing").inputValue(), "ask");
     await page.locator("#typing").evaluate((el) => el.remove());
+    await button(page, ui.muted).focus();
     await page.keyboard.press("a");
     await page.keyboard.down("s");
     await page.waitForTimeout(380);
@@ -402,6 +404,9 @@ export async function runSuite(browser: Browser, base: string) {
     await host.getByText("Chart importado · 13 notas").waitFor();
     await button(host, ui.multiplayer).click();
     await host.getByLabel(ui.name, { exact: true }).fill("Lia");
+    const hostSocket = host.waitForEvent("websocket", (ws) =>
+      ws.url().endsWith("/ws"),
+    );
     await button(host, ui.create).click();
     await host.locator(".roomcode").waitFor();
     const code = (await host.locator(".roomcode").textContent()) ?? "";
@@ -548,10 +553,22 @@ export async function runSuite(browser: Browser, base: string) {
     await button(host, ui.solo).click();
     await host.locator("#play").click();
     await phase(host, "playing");
+    const hostResults = (await hostSocket).waitForEvent("framereceived", {
+      predicate: ({ payload }) =>
+        String(payload).startsWith("{") &&
+        JSON.parse(String(payload)).type === "results",
+    });
     guest.once("dialog", (dialog) => dialog.accept());
     await guest.keyboard.press("Escape");
     await guest.waitForFunction(
       () => document.querySelector("#mpResults .hint")?.textContent === "",
+    );
+    await hostResults;
+    await host.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        ),
     );
     await host.keyboard.press("Escape");
     await host.locator("#pause").waitFor();
@@ -585,6 +602,13 @@ export async function runSuite(browser: Browser, base: string) {
                 if (args[0].includes("webgl")) {
                   const gl = Reflect.apply(target, canvas, args);
                   if (gl) {
+                    canvas.addEventListener(
+                      "webglcontextlost",
+                      () => {
+                        document.documentElement.dataset.released = "true";
+                      },
+                      { once: true },
+                    );
                     document.documentElement.dataset.acquired = "true";
                     gl.getContextAttributes = () => {
                       throw new Error("Failed after WebGL acquisition");
@@ -619,6 +643,9 @@ export async function runSuite(browser: Browser, base: string) {
         assert.equal(
           await page.locator("html").getAttribute("data-acquired"),
           "true",
+        );
+        await page.waitForFunction(
+          () => document.documentElement.dataset.released === "true",
         );
         await page.locator('#songList [data-song="custom"]').click();
         await page.locator("#videoUrl").fill("gGdGFtwCNBE");
@@ -694,6 +721,18 @@ export async function runSuite(browser: Browser, base: string) {
       await page.addInitScript(() => {
         // CDP changes devicePixelRatio but headless Chromium does not send the
         // display-change notification. Deliver it to the registered query.
+        const addListener = HTMLCanvasElement.prototype.addEventListener;
+        HTMLCanvasElement.prototype.addEventListener = function (
+          type: string,
+          listener: EventListenerOrEventListenerObject,
+          options?: boolean | AddEventListenerOptions,
+        ) {
+          if (type === "click" && this.id === "highway") {
+            const data = document.documentElement.dataset;
+            data.sessionCount = String(Number(data.sessionCount ?? 0) + 1);
+          }
+          return addListener.call(this, type, listener, options);
+        };
         const match = window.matchMedia.bind(window);
         window.matchMedia = (query) => {
           const list = match(query);
@@ -736,6 +775,10 @@ export async function runSuite(browser: Browser, base: string) {
       );
       assert.equal(
         await page.locator("html").getAttribute("data-renderer-count"),
+        "1",
+      );
+      assert.equal(
+        await page.locator("html").getAttribute("data-session-count"),
         "1",
       );
       const cdp = await page.context().newCDPSession(page);
@@ -791,6 +834,15 @@ export async function runSuite(browser: Browser, base: string) {
     await button(page, ui.multiplayer).click();
     await page.getByLabel(ui.name, { exact: true }).fill("Lia");
     await button(page, ui.create).click();
+    await page.evaluate(() => {
+      document.documentElement.dataset.rejectCue = "gGdGFtwCNBE";
+    });
+    await page.locator('.songpick [data-song="mr-brightside"]').click();
+    await page
+      .locator("#mpStatus.error")
+      .filter({ hasText: "Falha ao carregar o vídeo." })
+      .waitFor();
+    assert(await button(page, ui.start).isDisabled());
     await page.locator('.songpick [data-song="toxicity"]').click();
     await page.getByText(ui.inviteOthers).waitFor();
     await page.evaluate(() =>
