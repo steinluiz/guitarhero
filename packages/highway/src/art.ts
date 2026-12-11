@@ -1,5 +1,4 @@
 import { CanvasSource, Rectangle, Texture } from "pixi.js";
-import { HUD_FONT } from "./counter.ts";
 import { COLORS, POWER } from "./layout.ts";
 import { HighwayUnsupportedError } from "./renderer.ts";
 
@@ -94,7 +93,10 @@ export function makeArt() {
   const dot = paint(() => ellipse(0, 77, 77, "#fff"));
   const gems = [...COLORS, 0x4b5563].map((color) => gem(color, false));
   const stars = COLORS.map((color) => gem(color, true));
-  const buttons = COLORS.map((color, lane) =>
+  // While power is active every note takes the power color.
+  const powerGem = gem(POWER, false);
+  const powerStar = gem(POWER, true);
+  const buttons = COLORS.map((color) =>
     Array.from({ length: 4 }, (_, state) =>
       paint(() => {
         const held = (state & 1) !== 0;
@@ -118,12 +120,6 @@ export function makeArt() {
           flash ? shade(color, 0.5) : held ? shade(color, -0.1) : "#08080e",
         );
         ellipse(press, 34.56, 19.2, gradient);
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.font = `700 20px ${HUD_FONT}`;
-        ctx.fillStyle =
-          held || flash ? "rgba(10,10,18,.8)" : "rgba(255,255,255,.55)";
-        ctx.fillText("ASJKL".charAt(lane), 0, press + 1);
       }),
     ),
   );
@@ -235,6 +231,8 @@ export function makeArt() {
   return {
     gems,
     stars,
+    powerGem,
+    powerStar,
     buttons,
     glow,
     dot,

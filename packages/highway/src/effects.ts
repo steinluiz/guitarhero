@@ -6,6 +6,11 @@ import type { HighwayFrame } from "./types.ts";
 
 const SHAKE_MS = 180;
 const SHAKE_AMPLITUDE = 0.012;
+/** A hit gives the neck a brief zoom toward the strike line. */
+const PUNCH_MS = 90;
+const PUNCH_SCALE = 0.016;
+/** The bar of light along the strike line after a hit. */
+const STRIKE_FLASH_MS = 140;
 
 function sprite(group: Container, texture: Sprite["texture"]) {
   const view = group.addChild(new Sprite(texture));
@@ -33,12 +38,20 @@ export class Effects {
     now: 0,
   }));
   private lastNow = 0;
+  private readonly strikeFlash: Sprite;
+  private punchAt = -Infinity;
+  private punchForce = 0;
+  private strikeAt = -Infinity;
   powerAt = -Infinity;
+  phraseAt = -Infinity;
+  phraseIndex = -1;
   overstrumAt = -Infinity;
 
   constructor(art: Art, g: Projection) {
     this.art = art;
     this.g = g;
+    this.strikeFlash = sprite(this.buttons, art.glow);
+    this.strikeFlash.blendMode = "add";
     this.lanes = COLORS.map((color, i) => {
       const glow = sprite(this.buttons, art.glow);
       glow.blendMode = "add";
@@ -119,11 +132,19 @@ export class Effects {
         this.overstrumAt = now;
       } else if (e.type === "hit") {
         itemAt(this.lanes, e.lane).hitAt = now;
+        // Notes of one chord land together and punch harder than a single.
+        this.punchForce =
+          this.punchAt === now ? Math.min(1, this.punchForce + 0.25) : 0.6;
+        this.punchAt = now;
+        this.strikeAt = now;
         const slot = itemAt(this.hits, this.pending++ % this.hits.length);
         slot.event = e;
         slot.now = now;
-      } else if (e.type === "phraseComplete" || e.type === "powerActivated")
+      } else if (e.type === "phraseComplete") {
         this.powerAt = now;
+        this.phraseAt = now;
+        this.phraseIndex = e.phraseIndex;
+      } else if (e.type === "powerActivated") this.powerAt = now;
     }
   }
 
@@ -135,6 +156,14 @@ export class Effects {
     return (
       this.g.halfW * SHAKE_AMPLITUDE * decay * decay * Math.sin(age * 0.09)
     );
+  }
+
+  /** Neck scale around the strike line for the latest hit, 1 at rest. */
+  punch(now: number, idle: boolean, strength = 1): number {
+    const age = now - this.punchAt;
+    if (idle || age < 0 || age >= PUNCH_MS || !(strength > 0)) return 1;
+    const decay = 1 - age / PUNCH_MS;
+    return 1 + PUNCH_SCALE * strength * this.punchForce * decay * decay;
   }
 
   private spawn(
@@ -217,6 +246,16 @@ export class Effects {
       hit.event = null;
     }
     this.pending = 0;
+    const strike = idle
+      ? 0
+      : Math.max(0, 1 - Math.max(0, now - this.strikeAt) / STRIKE_FLASH_MS);
+    this.strikeFlash.visible = strike > 0;
+    if (strike > 0) {
+      this.strikeFlash.position.set(g.cx, g.strikeY);
+      this.strikeFlash.setSize(g.halfW * 2.6, radius * (0.9 + 0.5 * strike));
+      this.strikeFlash.tint = f.stats.powerActive ? POWER : 0xffffff;
+      this.strikeFlash.alpha = 0.55 * strike * strike;
+    }
     for (let i = 0; i < 5; i++) {
       const l = itemAt(this.lanes, i),
         x = g.x(1, laneX(i));

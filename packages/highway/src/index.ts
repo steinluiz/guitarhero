@@ -3,14 +3,17 @@ import { makeArt } from "./art.ts";
 import { Effects } from "./effects.ts";
 import { Hud } from "./hud.ts";
 import { Projection } from "./layout.ts";
+import { ElectricRails } from "./electric.ts";
+import { Lightning } from "./lightning.ts";
 import { Notes } from "./notes.ts";
 import { selectRenderer } from "./renderer.ts";
 import { Track } from "./track.ts";
-import type { Highway, HighwayOptions } from "./types.ts";
+import type { Highway, HighwayFrame, HighwayOptions } from "./types.ts";
 
 export const createHighway = async ({
   canvas: template,
   maxDpr = 2,
+  hitShake = () => 1,
 }: HighwayOptions): Promise<Highway & { canvas: HTMLCanvasElement }> => {
   const resolution = () => Math.min(window.devicePixelRatio || 1, 2, maxDpr);
   // The host declares the self-hosted faces. Resolve them before rasterizing.
@@ -24,13 +27,19 @@ export const createHighway = async ({
   const art = makeArt(),
     g = new Projection(),
     stage = new Container(),
+    lightning = new Lightning(g, art.glow),
     neck = stage.addChild(new Container());
+  // The sky lights up behind the neck; the bolts land on its buttons.
+  stage.addChildAt(lightning.sky, 0);
+  let phraseAt = -Infinity;
   const track = neck.addChild(new Track());
+  const rails = new ElectricRails(g);
+  neck.addChild(rails.layer);
   const effects = new Effects(art, g),
     notes = new Notes(g, art, renderer.type === RendererType.CANVAS),
     hud = new Hud(art);
   neck.addChild(notes.beatsLayer, effects.buttons, notes.layer, effects.layer);
-  stage.addChild(hud.layer);
+  stage.addChild(lightning.layer, hud.layer);
   const renderOptions = { container: stage };
   let width = 0,
     height = 0,
@@ -46,6 +55,7 @@ export const createHighway = async ({
     renderer.resize(w, h, ratio);
     g.resize(w, h);
     hud.resize(w, h, g);
+    lightning.resize(w, h);
     track.resize(w, h, ratio, g);
   }
   const bounds = canvas.getBoundingClientRect();
@@ -76,7 +86,17 @@ export const createHighway = async ({
       track.setPower(!idle && f.stats.powerActive);
       if (!idle) notes.draw(f, effects);
       effects.draw(f, idle);
-      neck.x = effects.shake(f.nowMs, idle);
+      if (effects.phraseAt !== phraseAt) {
+        phraseAt = effects.phraseAt;
+        if (!idle)
+          lightning.strike(lastChord(f.notes, effects.phraseIndex), f.nowMs);
+      }
+      rails.draw(f.nowMs, f.stats.powerActive, idle);
+      lightning.draw(f.nowMs, idle);
+      // Scale the neck around the strike line so the buttons stay put.
+      neck.pivot.set(g.cx, g.strikeY);
+      neck.scale.set(effects.punch(f.nowMs, idle, hitShake()));
+      neck.position.set(g.cx + effects.shake(f.nowMs, idle), g.strikeY);
       if (!idle)
         hud.draw(f, Math.max(0, 1 - (f.nowMs - effects.powerAt) * 0.0015));
       renderer.render(renderOptions);
@@ -92,6 +112,24 @@ export const createHighway = async ({
     },
   };
 };
+
+/** Lanes of the final chord of a star phrase, where its lightning lands. */
+function lastChord(
+  notes: HighwayFrame["notes"],
+  phrase: number,
+): readonly number[] {
+  let lanes: number[] = [],
+    t = -Infinity;
+  for (const n of notes) {
+    if (n.starPhrase !== phrase) continue;
+    if (n.t > t) {
+      t = n.t;
+      lanes = [];
+    }
+    if (n.t === t) lanes.push(n.lane);
+  }
+  return lanes;
+}
 
 export { HighwayUnsupportedError } from "./renderer.ts";
 export type {

@@ -211,7 +211,7 @@ export class Notes {
         v[7] = v[5];
         if (tail instanceof MeshSimple)
           tail.geometry.getBuffer("aPosition").update();
-        tail.tint = COLORS[n.lane];
+        tail.tint = f.stats.powerActive ? POWER : COLORS[n.lane];
         tail.alpha = n.held ? 1 : 2 / 3;
         if (n.held) effects.sustain(n.lane, f);
       }
@@ -228,9 +228,14 @@ export class Notes {
           !f.phrases[n.starPhrase]?.failed;
         const view = this.gems.take();
         view.position.set(g.x(s, laneX(n.lane)), g.y(s));
-        view.head.texture = star
-          ? itemAt(this.art.stars, n.lane)
-          : itemAt(this.art.gems, n.status === "missed" ? 5 : n.lane);
+        const power = f.stats.powerActive && n.status !== "missed";
+        view.head.texture = power
+          ? star
+            ? this.art.powerStar
+            : this.art.powerGem
+          : star
+            ? itemAt(this.art.stars, n.lane)
+            : itemAt(this.art.gems, n.status === "missed" ? 5 : n.lane);
         view.head.scale.set(r / 48);
         view.halo.visible = star;
         if (star) {
