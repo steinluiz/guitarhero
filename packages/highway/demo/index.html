@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&amp;display=swap">
     <title>Mr. Brightside · Pista</title>
     <link rel="stylesheet" href="./style.css">
   </head>
@@ -30,11 +31,20 @@
       // biome-ignore lint/style/noRestrictedImports: the demo is a chart consumer, separate from the renderer entry point.
       import { parseMidiFile } from "@gh/charts";
       import { Engine } from "@gh/engine";
+      import { HighwayUnsupportedError } from "../src/index.ts";
       import { startDemo } from "./main.ts";
 
       const response = await fetch("/songs/mr-brightside/notes.mid");
       const chart = parseMidiFile(await response.arrayBuffer()).charts.expert;
-      await startDemo(chart, () => new Engine(chart, { difficulty: "expert" }));
+      try {
+        await startDemo(chart, () => new Engine(chart, { difficulty: "expert" }));
+      } catch (error) {
+        if (!(error instanceof HighwayUnsupportedError)) throw error;
+        const message = document.createElement("p");
+        message.setAttribute("role", "alert");
+        message.textContent = error.message;
+        document.querySelector("aside").appendChild(message);
+      }
     </script>
   </body>
 </html>

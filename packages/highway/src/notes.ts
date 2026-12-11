@@ -1,10 +1,12 @@
 import { Container, MeshSimple, Sprite, Texture } from "pixi.js";
 import type { Art } from "./art.ts";
+import { CanvasRibbon } from "./canvas-ribbon.ts";
 import type { Effects } from "./effects.ts";
 import {
   COLORS,
   DisplayPool,
   depthScale,
+  itemAt,
   laneX,
   lowerBound,
   POWER,
@@ -22,9 +24,7 @@ export class Notes {
   private readonly beats = new DisplayPool(() =>
     this.beatsLayer.addChild(new Sprite(Texture.WHITE)),
   );
-  private readonly ribbons = new DisplayPool(() =>
-    this.tails.addChild(new MeshSimple({ texture: Texture.WHITE })),
-  );
+  private readonly ribbons;
   private readonly gems;
   private notes: HighwayFrame["notes"] | null = null;
   private beatMap: HighwayFrame["beats"] | null = null;
@@ -33,7 +33,16 @@ export class Notes {
   private overlap = 0;
   private readonly g: Projection;
   private readonly art: Art;
-  constructor(g: Projection, art: Art) {
+  constructor(g: Projection, art: Art, canvas: boolean) {
+    this.ribbons = new DisplayPool(() => {
+      if (canvas) return this.tails.addChild(new CanvasRibbon({}));
+      const mesh = this.tails.addChild(
+        new MeshSimple({ texture: Texture.WHITE }),
+      );
+      // MeshSimple otherwise uploads every reserved ribbon on every render.
+      mesh.onRender = null;
+      return mesh;
+    });
     this.g = g;
     this.art = art;
     this.gems = new DisplayPool(() => {
@@ -57,7 +66,7 @@ export class Notes {
       const releases: number[] = [];
       let end = -Infinity;
       for (let i = 0; i < f.notes.length; i++) {
-        const n = f.notes[i]!;
+        const n = itemAt(f.notes, i);
         if (n.len > 0) releases.push(n.t + n.len);
         this.ends[i] = end = Math.max(end, n.t + n.len);
       }
@@ -66,7 +75,7 @@ export class Notes {
         expired = 0;
       this.overlap = 0;
       for (const n of f.notes) {
-        while (expired < releases.length && releases[expired]! < n.t) {
+        while (expired < releases.length && itemAt(releases, expired) < n.t) {
           active--;
           expired++;
         }
@@ -96,7 +105,7 @@ export class Notes {
       i < f.beats.length;
       i++
     ) {
-      const b = f.beats[i]!,
+      const b = itemAt(f.beats, i),
         z = (b.t - time) / speed;
       if (z > 1) break;
       const s = depthScale(z),
@@ -113,14 +122,15 @@ export class Notes {
         hi = this.ends.length;
       while (lo < hi) {
         const m = (lo + hi) >>> 1;
-        if (this.ends[m]! < time) lo = m + 1;
+        if (itemAt(this.ends, m) < time) lo = m + 1;
         else hi = m;
       }
       const first = lowerBound(f.notes, time - 0.12 * speed);
       let end = first;
-      while (end < f.notes.length && f.notes[end]!.t <= time + speed) end++;
+      while (end < f.notes.length && itemAt(f.notes, end).t <= time + speed)
+        end++;
       for (let i = lo; i < end; i++) {
-        const n = f.notes[i]!;
+        const n = itemAt(f.notes, i);
         if (
           n.len <= 0 ||
           n.t + n.len < time ||
@@ -141,13 +151,15 @@ export class Notes {
         v[5] = g.y(near);
         v[6] = g.x(near, x - 0.035);
         v[7] = v[5];
+        if (tail instanceof MeshSimple)
+          tail.geometry.getBuffer("aPosition").update();
         tail.tint = COLORS[n.lane];
         tail.alpha = n.held ? 1 : 2 / 3;
         if (n.held) effects.sustain(n.lane, f);
       }
       const pulse = 0.5 + 0.5 * Math.sin(f.nowMs / 120);
       for (let i = end - 1; i >= first; i--) {
-        const n = f.notes[i]!,
+        const n = itemAt(f.notes, i),
           z = (n.t - time) / speed;
         if (!visibleGem(n, z)) continue;
         const s = depthScale(z),
@@ -159,8 +171,8 @@ export class Notes {
         const view = this.gems.take();
         view.position.set(g.x(s, laneX(n.lane)), g.y(s));
         view.head.texture = star
-          ? this.art.stars[n.lane]!
-          : this.art.gems[n.status === "missed" ? 5 : n.lane]!;
+          ? itemAt(this.art.stars, n.lane)
+          : itemAt(this.art.gems, n.status === "missed" ? 5 : n.lane);
         view.head.scale.set(r / 48);
         view.halo.visible = star;
         if (star) {
