@@ -4,16 +4,12 @@ import type { Art } from "./art.ts";
 import { COLORS, itemAt, laneX, POWER, type Projection } from "./layout.ts";
 import type { HighwayFrame } from "./types.ts";
 
-const SHAKE_MS = 180;
-const SHAKE_AMPLITUDE = 0.012;
-
 function sprite(group: Container, texture: Sprite["texture"]) {
   const view = group.addChild(new Sprite(texture));
   view.anchor.set(0.5);
   view.visible = false;
   return view;
 }
-type Hit = Extract<EngineEvent, { noteIndex: number }>;
 export class Effects {
   readonly layer = new Container();
   readonly buttons = new Container();
@@ -26,17 +22,14 @@ export class Effects {
   private nextFlame = 0;
   private readonly cloud: ParticleContainer;
   private nextSpark = 0;
-  private nextRing = 0;
-  private pending = 0;
-  private readonly hits = Array.from({ length: 400 }, () => ({
-    event: null as Hit | null,
-    now: 0,
-  }));
+  private readonly simple: boolean;
+  reducedMotion = false;
+  economy = false;
   private lastNow = 0;
   powerAt = -Infinity;
-  overstrumAt = -Infinity;
 
-  constructor(art: Art, g: Projection) {
+  constructor(art: Art, g: Projection, simple: boolean) {
+    this.simple = simple;
     this.art = art;
     this.g = g;
     this.lanes = COLORS.map((color, i) => {
@@ -44,27 +37,32 @@ export class Effects {
       glow.blendMode = "add";
       glow.tint = color;
       const button = sprite(this.buttons, itemAt(itemAt(art.buttons, i), 0));
-      const miss = sprite(this.buttons, art.dot);
-      miss.tint = 0x7f1d1d;
+      const key = sprite(this.buttons, itemAt(art.keys, i));
+      const miss = sprite(this.buttons, art.ring);
+      miss.tint = 0xff514a;
       const burst = sprite(this.layer, itemAt(art.bursts, 0));
       burst.anchor.set(0.5, 1);
-      burst.blendMode = "add";
       return {
         glow,
         button,
+        key,
+        sustaining: false,
         miss,
         burst,
         pressAt: -Infinity,
+        pressed: false,
+        hitIndex: -1,
+        empty: false,
         hitAt: -Infinity,
         missAt: -Infinity,
       };
     });
-    this.rings = Array.from({ length: 64 }, () => {
+    this.rings = COLORS.map(() => {
       const view = sprite(this.layer, art.ring);
       view.blendMode = "add";
       return { view, lane: 0, born: -Infinity };
     });
-    this.flames = Array.from({ length: 256 }, () => {
+    this.flames = Array.from({ length: simple ? 0 : 80 }, () => {
       const view = sprite(this.layer, itemAt(art.flames, 0));
       view.blendMode = "add";
       return {
@@ -85,7 +83,7 @@ export class Effects {
         dynamicProperties: { position: true, vertex: true, color: true },
       }),
     );
-    this.sparks = Array.from({ length: 400 }, () => {
+    this.sparks = Array.from({ length: simple ? 0 : 160 }, () => {
       const view = new Particle({
         texture: art.dot,
         anchorX: 0.5,
@@ -109,32 +107,31 @@ export class Effects {
 
   press(lane: number, now: number) {
     const state = this.lanes[lane];
-    if (state) state.pressAt = now;
+    if (!state) return;
+    state.pressAt = now;
+    state.pressed = true;
   }
   push(events: readonly EngineEvent[], now: number) {
     for (const e of events) {
-      if (e.type === "miss") itemAt(this.lanes, e.lane).missAt = now;
-      else if (e.type === "overstrum") {
-        itemAt(this.lanes, e.lane).missAt = now;
-        this.overstrumAt = now;
+      if (e.type === "miss" || e.type === "overstrum") {
+        const lane = itemAt(this.lanes, e.lane);
+        lane.missAt = now;
+        lane.empty = e.type === "overstrum";
+        lane.hitAt = -Infinity;
+        lane.hitIndex = -1;
+        itemAt(this.rings, e.lane).born = -Infinity;
       } else if (e.type === "hit") {
-        itemAt(this.lanes, e.lane).hitAt = now;
-        const slot = itemAt(this.hits, this.pending++ % this.hits.length);
-        slot.event = e;
-        slot.now = now;
+        const lane = itemAt(this.lanes, e.lane);
+        lane.hitAt = now;
+        lane.hitIndex = e.noteIndex;
+        lane.missAt = -Infinity;
       } else if (e.type === "phraseComplete" || e.type === "powerActivated")
         this.powerAt = now;
     }
   }
 
-  /** A short, small sideways wobble of the neck after an empty press. */
-  shake(now: number, idle: boolean): number {
-    const age = now - this.overstrumAt;
-    if (idle || age < 0 || age >= SHAKE_MS) return 0;
-    const decay = 1 - age / SHAKE_MS;
-    return (
-      this.g.halfW * SHAKE_AMPLITUDE * decay * decay * Math.sin(age * 0.09)
-    );
+  private get particles() {
+    return !this.simple && !this.reducedMotion && !this.economy;
   }
 
   private spawn(
@@ -187,92 +184,107 @@ export class Effects {
   }
 
   sustain(lane: number, frame: HighwayFrame) {
-    if (frame.phase !== "playing") return;
+    itemAt(this.lanes, lane).sustaining = true;
+    if (!this.particles || frame.phase !== "playing" || frame.waiting) return;
     const dt = Math.min(0.1, (frame.nowMs - this.lastNow) / 1000);
-    if (Math.random() < dt * 40)
+    if (Math.random() < dt * 18)
       this.spawn(lane, 1, 0.6, frame.nowMs, frame.stats.powerActive);
-    if (Math.random() < dt * 30)
+    if (Math.random() < dt * 12)
       this.spawnFlames(lane, 1, frame.nowMs, frame.stats.powerActive);
   }
 
   draw(f: HighwayFrame, idle: boolean) {
     const g = this.g,
       now = f.nowMs,
-      radius = g.halfW * 0.13;
-    for (
-      let i = Math.max(0, this.pending - this.hits.length);
-      i < this.pending;
-      i++
-    ) {
-      const hit = itemAt(this.hits, i % this.hits.length),
-        e = hit.event;
-      if (!e) continue;
-      const star = f.notes[e.noteIndex]?.starPhrase != null;
-      this.spawn(e.lane, star ? 26 : 16, 1, hit.now, f.stats.powerActive);
-      this.spawnFlames(e.lane, star ? 22 : 14, hit.now, f.stats.powerActive);
-      const ring = itemAt(this.rings, this.nextRing++ % this.rings.length);
-      ring.lane = e.lane;
-      ring.born = hit.now;
-      ring.view.tint = star ? POWER : COLORS[e.lane];
-      hit.event = null;
-    }
-    this.pending = 0;
+      radius = g.halfW * 0.144;
     for (let i = 0; i < 5; i++) {
       const l = itemAt(this.lanes, i),
         x = g.x(1, laneX(i));
+      if (l.hitIndex >= 0 && !idle && !this.reducedMotion) {
+        const star = f.notes[l.hitIndex]?.starPhrase != null;
+        if (this.particles) {
+          this.spawn(i, star ? 12 : 7, 0.75, now, f.stats.powerActive);
+          this.spawnFlames(i, star ? 7 : 4, now, f.stats.powerActive);
+        }
+        const ring = itemAt(this.rings, i);
+        ring.lane = i;
+        ring.born = now;
+        ring.view.tint = star ? POWER : itemAt(COLORS, i);
+      }
+      l.hitIndex = -1;
       const held = !idle && !!f.heldLanes[i];
+      const sustaining = held && l.sustaining;
+      l.sustaining = false;
       const hitAge = Math.max(0, now - l.hitAt);
-      const pressAge = Math.max(0, now - l.pressAt);
-      const hitFlash = idle ? 0 : Math.max(0, 1 - hitAge / 180);
-      const pressFlash = idle ? 0 : Math.max(0, 0.45 - pressAge / 220);
-      const flash = Math.max(hitFlash, pressFlash);
-      const hitKick = idle ? 0 : Math.max(0, 1 - hitAge / 85);
-      const pressDip = idle ? 0 : Math.max(0, 1 - pressAge / 70);
+      const pressAge = l.pressed ? 0 : Math.max(0, now - l.pressAt);
+      l.pressed = false;
+      const hitFlash = idle ? 0 : Math.max(0, 1 - hitAge / 100);
+      const pressDip = idle ? 0 : Math.max(0, 1 - pressAge / 58);
+      const flash = Math.max(
+        hitFlash,
+        0.55 * pressDip,
+        sustaining ? 0.85 : held ? 0.36 : 0,
+      );
       l.button.texture = itemAt(
         itemAt(this.art.buttons, i),
-        Number(held) + (hitFlash > 0.62 ? 2 : 0),
+        Number(held || pressDip > 0.5) + (hitFlash > 0.56 ? 2 : 0),
       );
       l.button.visible = true;
       l.button.position.set(x, g.strikeY);
-      const scalePulse =
-        hitKick > 0 ? 1 + 0.14 * hitKick * hitKick : 1 - 0.04 * pressDip;
-      l.button.scale.set((radius / 48) * scalePulse);
+      l.key.visible = !idle;
+      l.key.position.set(x, g.strikeY + radius * 1.32);
+      l.key.scale.set(Math.max(0.52, radius / 54));
+      l.key.alpha = held ? 1 : 0.83;
+      const compression = this.reducedMotion ? 0 : pressDip * 0.14;
+      l.button.scale.set(radius / 48, (radius / 48) * (1 - compression));
       l.glow.visible = flash > 0;
       if (flash > 0) {
         l.glow.position.set(x, g.strikeY);
-        l.glow.setSize(
-          radius * (3.6 + 0.9 * hitKick),
-          radius * (2.7 + 0.7 * hitKick),
-        );
+        l.glow.setSize(radius * 3.4, radius * 2.5);
         l.glow.alpha = flash;
       }
       const miss = idle
         ? 0
-        : Math.max(0, 1 - Math.max(0, now - l.missAt) * 0.004);
+        : Math.max(0, 1 - Math.max(0, now - l.missAt) / 160);
       l.miss.visible = miss > 0;
       if (miss > 0) {
         l.miss.position.set(x, g.strikeY + (held ? radius * 0.08 : 0));
-        l.miss.setSize(radius * 1.44, radius * 0.8);
-        l.miss.alpha = miss * 0.7;
+        l.miss.setSize(radius * 2.8, radius * 1.7);
+        l.miss.tint = l.empty ? 0xff514a : 0xffba70;
+        l.miss.alpha = miss;
       }
-      const b = idle ? 0 : Math.max(0, 1 - hitAge / 130);
+      const b =
+        idle || this.reducedMotion
+          ? 0
+          : Math.max(sustaining ? 0.74 : 0, 1 - hitAge / 178);
       l.burst.visible = b > 0;
       if (b > 0) {
-        l.burst.texture = itemAt(this.art.bursts, f.stats.powerActive ? 1 : 0);
-        l.burst.position.set(x, g.strikeY);
-        l.burst.setSize(g.halfW * 0.16, g.halfW * 0.9 * (0.6 + 0.4 * b));
-        l.burst.alpha = b;
+        const phase = (Math.floor(now / 34) + i * 3) % 8;
+        l.burst.texture = itemAt(
+          this.art.bursts,
+          (f.stats.powerActive ? 8 : 0) + phase,
+        );
+        l.burst.position.set(x, g.strikeY + radius * 0.28);
+        l.burst.setSize(radius * 2.3, radius * (1.45 + 1.35 * b));
+        l.burst.alpha = Math.min(0.95, b * 1.35);
       }
     }
     for (let i = 0; i < this.rings.length; i++) {
       const r = itemAt(this.rings, i);
-      const life = 1 - Math.max(0, now - r.born) * 0.0032;
+      const life = this.reducedMotion ? 0 : 1 - Math.max(0, now - r.born) / 145;
       r.view.visible = life > 0;
       if (life <= 0) continue;
-      const diameter = radius * 2 * (1 + (1 - life) * 1.3);
+      const diameter = radius * 2.4 * (1 + (1 - life) * 0.38);
       r.view.setSize(diameter, diameter * 0.55);
       r.view.position.set(g.x(1, laneX(r.lane)), g.strikeY);
       r.view.alpha = life;
+    }
+    this.layer.visible = !idle;
+    this.lastNow = now;
+    if (!this.particles) {
+      this.cloud.visible = false;
+      for (const flame of this.flames) flame.view.visible = false;
+      return;
     }
     for (let i = 0; i < this.flames.length; i++) {
       const p = itemAt(this.flames, i);
@@ -310,7 +322,5 @@ export class Effects {
     // count needs new static vertices; positions, sizes and colors are dynamic.
     if (live > previousCount) this.cloud.update();
     this.cloud.visible = live > 0;
-    this.layer.visible = !idle;
-    this.lastNow = now;
   }
 }

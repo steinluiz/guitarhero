@@ -20,6 +20,17 @@ test("provisional ranking distinguishes finished peers from peers still playing"
 });
 
 test("suggests an audio offset only from enough consistent hits", () => {
+  expect(summarizeTiming([-36, -35, 35, 36])).toMatchObject({
+    early: 1,
+    late: 1,
+  });
+  expect(
+    timingCorrection(
+      summarizeTiming(
+        Array.from({ length: 30 }, (_, index) => (index < 12 ? -70 : 65)),
+      ),
+    ),
+  ).toBeNull();
   const late = summarizeTiming(
     Array.from({ length: 30 }, (_, i) => 40 + (i % 5)),
   );

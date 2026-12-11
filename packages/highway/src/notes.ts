@@ -16,10 +16,49 @@ import {
 } from "./layout.ts";
 import type { HighwayFrame } from "./types.ts";
 
+const trailColumns = 12;
+
+class TrailMesh extends MeshSimple {
+  readonly corners = new Float32Array(8);
+
+  constructor(texture: Texture) {
+    const uvs = new Float32Array((trailColumns + 1) * 4);
+    const indices = new Uint32Array(trailColumns * 6);
+    for (let column = 0; column <= trailColumns; column++) {
+      const ratio = column / trailColumns;
+      uvs.set([ratio, 0, ratio, 1], column * 4);
+      const first = column * 2;
+      if (column < trailColumns)
+        indices.set(
+          [first, first + 2, first + 1, first + 1, first + 2, first + 3],
+          column * 6,
+        );
+    }
+    super({ texture, vertices: new Float32Array(uvs.length), uvs, indices });
+    this.onRender = null;
+  }
+
+  project() {
+    const positions = this.vertices;
+    const farLeft = itemAt(this.corners, 0),
+      nearLeft = itemAt(this.corners, 6);
+    const farWidth = itemAt(this.corners, 2) - farLeft,
+      nearWidth = itemAt(this.corners, 4) - nearLeft;
+    for (let column = 0; column <= trailColumns; column++) {
+      const ratio = column / trailColumns;
+      positions[column * 4] = farLeft + farWidth * ratio;
+      positions[column * 4 + 1] = itemAt(this.corners, 1);
+      positions[column * 4 + 2] = nearLeft + nearWidth * ratio;
+      positions[column * 4 + 3] = itemAt(this.corners, 5);
+    }
+    this.geometry.getBuffer("aPosition").update();
+  }
+}
+
 export class Notes {
   readonly beatsLayer = new Container();
   readonly layer = new Container();
-  private readonly tails = this.layer.addChild(new Container());
+  readonly tails = new Container();
   private readonly heads = this.layer.addChild(new Container());
   private readonly shadows = this.beatsLayer.addChild(new Container());
   private readonly beats = new DisplayPool(() => {
@@ -54,12 +93,7 @@ export class Notes {
     });
     this.ribbons = new DisplayPool(() => {
       if (canvas) return this.tails.addChild(new CanvasRibbon({}));
-      const mesh = this.tails.addChild(
-        new MeshSimple({ texture: Texture.WHITE }),
-      );
-      // MeshSimple otherwise uploads every reserved ribbon on every render.
-      mesh.onRender = null;
-      return mesh;
+      return this.tails.addChild(new TrailMesh(itemAt(art.trails, 0)));
     });
     this.g = g;
     this.art = art;
@@ -150,7 +184,7 @@ export class Notes {
       const fade = Math.min(1, (1 - z) * 4);
       line.setSize(width, b.bar ? 2.2 * s + 0.5 : 1);
       line.tint = b.bar ? 0xe4e4e7 : 0xffdcbe;
-      line.alpha = (b.bar ? 0.55 : 0.06) * fade;
+      line.alpha = (b.bar ? 0.62 : 0.2) * fade;
       if (!b.bar) continue;
       const shadow = this.fretShadows.take();
       shadow.position.set(line.x, line.y + 1.5 * s);
@@ -196,37 +230,49 @@ export class Notes {
           (n.status === "hit" && !n.held)
         )
           continue;
-        const near = depthScale(Math.max(0, (n.t - time) / speed));
+        const near = n.held ? 1 : depthScale(Math.max(0, (n.t - time) / speed));
         const far = depthScale(Math.min(1, (n.t + n.len - time) / speed));
         const tail = this.ribbons.take(),
-          v = tail.vertices,
+          v = tail instanceof TrailMesh ? tail.corners : tail.vertices,
           x = laneX(n.lane);
-        v[0] = g.x(far, x - 0.035);
+        const width = n.held ? 0.073 : 0.049;
+        v[0] = g.x(far, x - width);
         v[1] = g.y(far);
-        v[2] = g.x(far, x + 0.035);
+        v[2] = g.x(far, x + width);
         v[3] = v[1];
-        v[4] = g.x(near, x + 0.035);
+        v[4] = g.x(near, x + width);
         v[5] = g.y(near);
-        v[6] = g.x(near, x - 0.035);
+        v[6] = g.x(near, x - width);
         v[7] = v[5];
-        if (tail instanceof MeshSimple)
-          tail.geometry.getBuffer("aPosition").update();
-        tail.tint = COLORS[n.lane];
-        tail.alpha = n.held ? 1 : 2 / 3;
+        if (tail instanceof TrailMesh) {
+          tail.texture = itemAt(this.art.trails, n.lane + (n.held ? 5 : 0));
+          tail.project();
+        } else {
+          tail.tint = COLORS[n.lane];
+          tail.held = n.held;
+        }
+        tail.alpha =
+          n.held && !effects.reducedMotion
+            ? 0.94 + 0.06 * Math.sin(f.nowMs / 39)
+            : 1;
         if (n.held) effects.sustain(n.lane, f);
       }
-      const pulse = 0.5 + 0.5 * Math.sin(f.nowMs / 120);
+      const pulse = effects.reducedMotion
+        ? 0.5
+        : 0.5 + 0.5 * Math.sin(f.nowMs / 120);
       for (let i = end - 1; i >= first; i--) {
         const n = itemAt(f.notes, i),
           z = (n.t - time) / speed;
         if (!visibleGem(n, z)) continue;
         const s = depthScale(z),
-          r = g.halfW * 0.11 * s;
+          r = g.halfW * 0.143 * s;
         const star =
           n.status !== "missed" &&
           n.starPhrase !== null &&
           !f.phrases[n.starPhrase]?.failed;
         const view = this.gems.take();
+        view.alpha =
+          z < 0 ? Math.max(0, 1 + z * 44) : Math.min(1, (1 - z) * 12);
         view.position.set(g.x(s, laneX(n.lane)), g.y(s));
         view.head.texture = star
           ? itemAt(this.art.stars, n.lane)

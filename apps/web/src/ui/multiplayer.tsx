@@ -348,6 +348,7 @@ export function Lobby({
                     <button
                       type="button"
                       data-song={s.id}
+                      aria-pressed={room.song?.id === s.id}
                       disabled={busy}
                       className={room.song?.id === s.id ? "active" : ""}
                       onClick={() =>

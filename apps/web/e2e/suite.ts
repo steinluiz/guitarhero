@@ -19,6 +19,7 @@ const phase = (page: Page, name: string) =>
 const shot = async (page: Page, name: string) => {
   if (Bun.argv.includes("--screenshots"))
     await page.screenshot({
+      animations: "disabled",
       path: new URL(`${name}.png`, screenshots).pathname,
     });
 };
@@ -50,6 +51,72 @@ export async function runSuite(browser: Browser, base: string) {
     assert.deepEqual(errors, []);
   }
   const url = `${base}/?audio=fake`;
+  async function softwarePlay() {
+    const page = await newPage(2);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(`${url}&graphics=software&perf`);
+    await page.locator("#play:enabled").waitFor();
+    await page.keyboard.press("ArrowDown");
+    assert.equal(
+      await page.locator("#songList .active").getAttribute("data-song"),
+      SONGS[1]?.id,
+    );
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowLeft");
+    assert.equal(
+      await page.locator("#difficulties .active").getAttribute("data-diff"),
+      "easy",
+    );
+    await page.locator("#options").click();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Escape");
+    await page.locator("dialog[open]").waitFor({ state: "detached" });
+    await page.keyboard.press("ArrowRight");
+    assert.equal(
+      await page.locator("#difficulties .active").getAttribute("data-diff"),
+      "medium",
+    );
+    await page.locator("#play:enabled").waitFor();
+    await page.keyboard.press("Enter");
+    await phase(page, "playing");
+    assert.equal(
+      await page.locator("#highway").getAttribute("data-backend"),
+      "canvas",
+    );
+    assert.equal(await page.locator(".gpu-warning, .controls").count(), 0);
+    assert(
+      await page.locator("canvas.backdrop").evaluate((element) => {
+        const canvas = element as HTMLCanvasElement;
+        const context = canvas.getContext("2d");
+        if (!context || canvas.width !== canvas.clientWidth) return false;
+        const center = context.getImageData(
+          canvas.width / 2,
+          canvas.height / 2,
+          1,
+          1,
+        );
+        return (center.data[3] ?? 0) > 240;
+      }),
+    );
+    assert(
+      await page
+        .locator("#highway")
+        .evaluate(
+          (element) =>
+            (element as HTMLCanvasElement).width === element.clientWidth,
+        ),
+    );
+    await page.locator("#volume").focus();
+    await page.keyboard.press("a");
+    await page.waitForFunction(
+      () => window.palcoPerf?.summary().judgmentMs.count === 1,
+    );
+    await page.keyboard.press("Escape");
+    await page.locator("#pause .controls").waitFor();
+    await page.keyboard.press("Escape");
+    await phase(page, "countdown");
+    await done(page);
+  }
   async function solo() {
     const page = await newPage();
     const epoch = new Date("2025-01-01T00:00:00Z");
@@ -115,6 +182,7 @@ export async function runSuite(browser: Browser, base: string) {
         ])
         .sort((a, b) => a.t - b.t || Number(a.down) - Number(b.down));
       let captured = false;
+      let powered = false;
       for (const event of events) {
         const at = Math.round(origin + song.offsetMs + event.t);
         if (at > now) {
@@ -137,9 +205,31 @@ export async function runSuite(browser: Browser, base: string) {
             code: codes[event.lane] ?? "",
           },
         );
-        if (!captured && song === SONGS[0] && event.t > 15000) {
+        if (!captured && song === SONGS[0] && event.t > 78900) {
           await shot(page, "playing");
+          assert.equal(
+            await page.locator("#sessionState").getAttribute("data-power"),
+            "ready",
+          );
+          await page.locator("#volume").evaluate((slider) => {
+            const space = new KeyboardEvent("keydown", {
+              code: "Space",
+              bubbles: true,
+              cancelable: true,
+            });
+            Object.defineProperty(space, "timeStamp", {
+              value: performance.now(),
+            });
+            slider.dispatchEvent(space);
+          });
           captured = true;
+        } else if (captured && !powered && event.t > 81000) {
+          assert.equal(
+            await page.locator("#sessionState").getAttribute("data-power"),
+            "active",
+          );
+          await shot(page, "power");
+          powered = true;
         }
       }
       await page.clock.fastForward(4000);
@@ -193,7 +283,9 @@ export async function runSuite(browser: Browser, base: string) {
       );
     });
     await page.goto(url);
-    await page.locator('#sources [data-source="recorded"].active').waitFor();
+    await page
+      .locator('#sources [data-source="recorded"].active')
+      .waitFor({ state: "attached" });
     assert.match(
       (await page.locator("#sourceHint").textContent()) ?? "",
       /2 notas/,
@@ -210,6 +302,7 @@ export async function runSuite(browser: Browser, base: string) {
     assert.equal(await page.locator("#volume").inputValue(), "0");
     await page.keyboard.press("m");
     assert.equal(await page.locator("#volume").inputValue(), "65");
+    await page.locator("#options").click();
     await button(page, ui.record).click();
     await phase(page, "playing");
     await page.keyboard.press("ArrowUp");
@@ -236,6 +329,7 @@ export async function runSuite(browser: Browser, base: string) {
     );
     await button(page, ui.menu).click();
     const downloading = page.waitForEvent("download");
+    await page.locator("#options").click();
     await button(page, ui.export).click();
     const download = await downloading;
     const path = await download.path();
@@ -249,7 +343,10 @@ export async function runSuite(browser: Browser, base: string) {
       mimeType: "application/json",
       buffer: Buffer.from(file),
     });
-    await page.getByText("Chart importado · 2 notas").waitFor();
+    await page
+      .locator("#sourceHint")
+      .filter({ hasText: "Chart importado · 2 notas" })
+      .waitFor();
     await button(page, ui.calibrate).click();
     await button(page, ui.tap).focus();
     await page.keyboard.press("Space");
@@ -297,13 +394,16 @@ export async function runSuite(browser: Browser, base: string) {
         new URL(fixture, import.meta.url),
       ).arrayBuffer();
       // Establish a fresh success state even when two files have identical MIDI contents.
+      await page.locator("#options").click();
       await page.locator('#sources [data-source="official"]').click();
       await page.locator("#importFile").setInputFiles({
         name: `test.${extension}`,
         mimeType: "application/octet-stream",
         buffer: Buffer.from(file),
       });
-      await page.locator('#sources [data-source="imported"].active').waitFor();
+      await page
+        .locator('#sources [data-source="imported"].active')
+        .waitFor({ state: "attached" });
       const parsed =
         extension === "chart"
           ? parseChartFile(new TextDecoder().decode(file))
@@ -401,7 +501,10 @@ export async function runSuite(browser: Browser, base: string) {
       mimeType: "application/json",
       buffer: Buffer.from(JSON.stringify({ difficulty: "easy", notes })),
     });
-    await host.getByText("Chart importado · 13 notas").waitFor();
+    await host
+      .locator("#sourceHint")
+      .filter({ hasText: "Chart importado · 13 notas" })
+      .waitFor();
     await button(host, ui.multiplayer).click();
     await host.getByLabel(ui.name, { exact: true }).fill("Lia");
     const hostSocket = host.waitForEvent("websocket", (ws) =>
@@ -625,8 +728,9 @@ export async function runSuite(browser: Browser, base: string) {
       }, unsupported);
       const epoch = new Date("2025-01-01");
       await page.clock.install({ time: epoch });
-      await page.goto(url);
+      await page.goto(`${url}&graphics=gpu`);
       if (unsupported) {
+        await button(page, ui.controls).click();
         const warning = page
           .getByRole("alert")
           .filter({ hasText: "Aceleração de hardware desligada." });
@@ -637,6 +741,7 @@ export async function runSuite(browser: Browser, base: string) {
           .getByRole("alert")
           .filter({ hasText: "Seu navegador não conseguiu iniciar a pista" })
           .waitFor();
+        await button(page, ui.controls).click();
         assert.equal(await warning.count(), 0);
       } else {
         await page.locator("#play:enabled").waitFor();
@@ -692,7 +797,7 @@ export async function runSuite(browser: Browser, base: string) {
           return Array.from(ctx.getImageData(x, y, 1, 1).data);
         });
         assert(
-          (green[1] ?? 0) > 60 && (green[1] ?? 0) > 2 * (green[0] ?? 255),
+          (green[1] ?? 0) > 160 && (green[1] ?? 0) > (green[0] ?? 255) + 60,
           JSON.stringify(green),
         );
         for (const [type, advance] of [
@@ -705,6 +810,7 @@ export async function runSuite(browser: Browser, base: string) {
             window.dispatchEvent(e);
           }, type);
           await page.clock.runFor(32);
+          if (type === "keydown") await shot(page, "sustain");
           await page.clock.fastForward(advance - 32);
         }
         await page.locator("#results").waitFor();
@@ -762,7 +868,12 @@ export async function runSuite(browser: Browser, base: string) {
           },
         });
       });
-      await page.goto(base);
+      await page.goto(`${base}/?graphics=gpu`);
+      assert(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
       await page.locator("#play").click();
       await phase(page, "playing");
       const iframe = page.locator("iframe#yt");
@@ -876,6 +987,7 @@ export async function runSuite(browser: Browser, base: string) {
     await page.locator("#pause").waitFor();
     await done(page);
   }
+  await softwarePlay();
   await selectionAndPreview();
   await mobilePlayer();
   await recording();

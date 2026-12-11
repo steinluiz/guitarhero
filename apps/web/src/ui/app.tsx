@@ -22,6 +22,8 @@ import { SoloResults } from "./results.tsx";
 import { Sidebar } from "./sidebar.tsx";
 import { type Runtime, SessionOverlay, Stage } from "./stage.tsx";
 import "./style.css";
+import "./tour.css";
+import logo from "./print/palco.svg";
 
 function videoError(error: unknown, video: string): string | null {
   const reported = (error as { videoId?: unknown } | null)?.videoId;
@@ -30,7 +32,7 @@ function videoError(error: unknown, video: string): string | null {
     : errorText(error);
 }
 
-export function App() {
+export function App({ accelerated }: { accelerated: boolean }) {
   const settings = useSettings();
   const library = useLibrary(settings);
   const [runtime, setRuntime] = useState<Runtime | null>(null);
@@ -155,14 +157,26 @@ export function App() {
     }
   }
   const playing = screen === "playing" || screen === "mpPlaying";
+  const menu = screen === "menu" || screen === "mp";
+  const track =
+    screen === "mpPlaying" || screen === "mp" ? mp.room?.song : song;
   useLayoutEffect(() => {
     if (playing && window.matchMedia("(max-width: 900px)").matches)
       document.querySelector(".video")?.scrollIntoView({ block: "start" });
   }, [playing]);
   return (
-    <div className="layout" data-playing={playing}>
+    <div
+      className="layout"
+      data-screen={failure ? "error" : screen}
+      data-playing={playing}
+      data-menu={menu && !failure}
+    >
       <section className="stage">
-        <Stage onReady={setRuntime} onError={setFailure} />
+        <Stage
+          accelerated={accelerated}
+          onReady={setRuntime}
+          onError={setFailure}
+        />
         {runtime && (
           <SessionOverlay
             game={runtime.game}
@@ -176,35 +190,36 @@ export function App() {
               <p role="alert">{failure}</p>
             </div>
           </div>
-        ) : screen === "menu" || screen === "mp" ? (
+        ) : menu ? (
           <div className="overlay" id={screen}>
             <div className="panel menu">
-              <div className="brand">
-                <b>Palco</b>
-                <span>Rock ao vivo</span>
-              </div>
-              <div className="tabs">
-                <button
-                  type="button"
-                  className={screen === "menu" ? "active" : ""}
-                  onClick={() => show("menu")}
-                >
-                  {ui.solo}
-                </button>
-                <button
-                  type="button"
-                  className={screen === "mp" ? "active" : ""}
-                  onClick={() =>
-                    show(
-                      mp.room?.state === "results" && mp.results.length
-                        ? "mpResults"
-                        : "mp",
-                    )
-                  }
-                >
-                  {ui.multiplayer}
-                </button>
-              </div>
+              <header className="brand">
+                <img className="wordmark" src={logo} alt="Palco" />
+                <nav className="tabs" aria-label={ui.mode}>
+                  <button
+                    type="button"
+                    aria-pressed={screen === "menu"}
+                    className={screen === "menu" ? "active" : ""}
+                    onClick={() => show("menu")}
+                  >
+                    {ui.solo}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={screen === "mp"}
+                    className={screen === "mp" ? "active" : ""}
+                    onClick={() =>
+                      show(
+                        mp.room?.state === "results" && mp.results.length
+                          ? "mpResults"
+                          : "mp",
+                      )
+                    }
+                  >
+                    {ui.multiplayer}
+                  </button>
+                </nav>
+              </header>
               {screen === "menu" ? (
                 <Menu
                   settings={settings}
@@ -252,6 +267,10 @@ export function App() {
         ) : null}
       </section>
       <Sidebar
+        accelerated={accelerated}
+        playing={playing}
+        track={track}
+        multiplayer={screen === "mpPlaying"}
         audio={runtime?.audio ?? null}
         settings={settings}
         calibrate={

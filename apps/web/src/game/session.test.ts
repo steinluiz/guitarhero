@@ -122,6 +122,64 @@ function testSession(options?: { onOverstrum?: () => void }) {
 
 const CHART = normalizeChart({ notes: [{ t: 120, len: 1000, lane: 0 }] });
 
+test("static screens sleep, resize wakes once and phase changes bypass the stats throttle", () => {
+  const { frames, audio, game, renders, key } = testSession();
+  frames.step(0);
+  frames.step(16);
+  expect(renders).toHaveLength(1);
+  game.resize(800, 600);
+  frames.step(32);
+  frames.step(48);
+  expect(renders).toHaveLength(2);
+  game.start({ mode: "play", chart: CHART });
+  audio.audioState = "playing";
+  frames.step(64);
+  expect(game.getSnapshot().phase).toBe("countdown");
+  key("keydown", "Escape", 65);
+  expect(game.getSnapshot().phase).toBe("paused");
+  frames.step(80);
+  frames.step(96);
+  expect(renders).toHaveLength(4);
+  key("keydown", "Escape", 97);
+  expect(game.getSnapshot().phase).toBe("countdown");
+  frames.step(112);
+  expect(renders.at(-1)?.phase).toBe("countdown");
+  game.destroy();
+});
+
+test("a short chord between slow frames refreshes moving audio before judging both taps", () => {
+  const { frames, audio, game, key, presses, events } = testSession();
+  game.start({
+    mode: "play",
+    chart: normalizeChart({
+      notes: [
+        { t: 800, lane: 0, len: 100 },
+        { t: 800, lane: 1, len: 0 },
+      ],
+    }),
+  });
+  audio.audioState = "playing";
+  frames.step(0);
+  frames.step(3000);
+  audio.audioState = "playing";
+  audio.sourceTime = 10;
+  frames.step(3010);
+  frames.time = 3804;
+  audio.sourceTime = 804;
+  key("keydown", "KeyS", 3802);
+  key("keydown", "KeyA", 3800);
+  key("keyup", "KeyS", 3803);
+  key("keyup", "KeyA", 3804);
+  expect(presses).toEqual([1, 0]);
+  expect(events).toHaveLength(0);
+  audio.sourceTime = 870;
+  frames.step(3870);
+  expect(events.map((event) => event.t)).toEqual([800, 802]);
+  expect(game.stats.hits).toBe(2);
+  expect(game.stats.score).toBe(100);
+  game.destroy();
+});
+
 test("warms up, retries play, moves notes during count-in, freezes on resume and ends at chart cutoff", () => {
   const { frames, audio, game, canvas, renders, events, presses, key } =
     testSession();
@@ -175,7 +233,13 @@ test("warms up, retries play, moves notes during count-in, freezes on resume and
   frames.step(13000);
   expect(game.phase).toBe("ended");
   expect(ended[0]?.stats.hits).toBe(1);
-  expect(ended[0]?.timing).toEqual({ count: 1, medianMs: 0, meanMs: 0 });
+  expect(ended[0]?.timing).toEqual({
+    count: 1,
+    medianMs: 0,
+    meanMs: 0,
+    early: 0,
+    late: 0,
+  });
   game.destroy();
 });
 

@@ -14,12 +14,8 @@ export function GpuWarning() {
   return (
     <div className="gpu-warning" role="alert">
       <span>
-        <b>Aceleração de hardware desligada.</b> O jogo pode travar ou perder o
-        sincronismo. Ative em{" "}
-        <em>
-          Configurações → Sistema → “Usar aceleração gráfica quando disponível”
-        </em>{" "}
-        e reinicie o navegador.
+        <b>Aceleração de hardware desligada.</b> Ative a aceleração gráfica no
+        navegador para jogar com mais fluidez.
       </span>
       <button
         type="button"

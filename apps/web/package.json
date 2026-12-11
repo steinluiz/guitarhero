@@ -10,7 +10,8 @@
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",
     "@fontsource-variable/oswald": "^5.3.1",
-    "@fontsource/metal-mania": "^5.3.1",
+    "@fontsource/anton": "^5.3.1",
+    "@fontsource/permanent-marker": "^5.3.1",
     "@gh/charts": "workspace:*",
     "@gh/engine": "workspace:*",
     "@gh/highway": "workspace:*",

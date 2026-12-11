@@ -26,7 +26,8 @@
       "dependencies": {
         "@fontsource-variable/inter": "^5.3.1",
         "@fontsource-variable/oswald": "^5.3.1",
-        "@fontsource/metal-mania": "^5.3.1",
+        "@fontsource/anton": "^5.3.1",
+        "@fontsource/permanent-marker": "^5.3.1",
         "@gh/charts": "workspace:*",
         "@gh/engine": "workspace:*",
         "@gh/highway": "workspace:*",
@@ -130,7 +131,9 @@
 
     "@fontsource-variable/oswald": ["@fontsource-variable/oswald@5.3.1", "", {}, "sha512-UDeUPQDpMDP9V1PKDAcbP7YOtdy/9Uu3Zardqx9ZOXsqEnlM2zPO0eMyN9M/OTJEGb8M4vkNGyWA63SigYvHhA=="],
 
-    "@fontsource/metal-mania": ["@fontsource/metal-mania@5.3.1", "", {}, "sha512-c9qHG08f/rRef0pC60hitPVhO4yW8/Ruk+rtG/yhHRxx0PcWhi7UVni4xGTK5mvV4n7hC4qoTZAN0yZR5lMllg=="],
+    "@fontsource/anton": ["@fontsource/anton@5.3.1", "", {}, "sha512-pwBxmiujC534yqy9tn2AXtBTavn9tXFADurVOSJmcu6W3QFTNr4A9r+u/BP50dJBDljkByH+neXr7ISteKt0Fg=="],
+
+    "@fontsource/permanent-marker": ["@fontsource/permanent-marker@5.3.1", "", {}, "sha512-SFmKIu0K0K5kV1nXKgkQy/xvWv9bxaTu4+Dtylo9tbE0PQZYgyR2L1Q5au0jX8oou+YK81hpwILA9z7/fgSy5w=="],
 
     "@gh/charts": ["@gh/charts@workspace:packages/charts"],
 

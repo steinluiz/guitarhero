@@ -23,7 +23,7 @@ export class GamepadAdapter {
   poll(gamepads: ArrayLike<GamepadState | null>, now: number): void {
     let pad = this.index === null ? null : gamepads[this.index];
     if (!pad?.connected && this.index !== null) {
-      for (const lane of LANES) this.setLane(lane, false, this.mapTime(now));
+      for (const lane of LANES) this.setLane(lane, false, now);
       this.index = null;
       this.power = false;
     }
@@ -40,11 +40,11 @@ export class GamepadAdapter {
     if (!pad?.connected) return;
     const timestamp =
       Number.isFinite(pad.timestamp) && pad.timestamp > 0 ? pad.timestamp : now;
-    const t = this.mapTime(timestamp);
     for (const lane of LANES)
-      this.setLane(lane, pad.buttons[lane]?.pressed ?? false, t);
+      this.setLane(lane, pad.buttons[lane]?.pressed ?? false, timestamp);
     const power = pad.buttons[POWER_BUTTON]?.pressed ?? false;
-    if (power && !this.power) this.onInput({ kind: "power", t });
+    if (power && !this.power)
+      this.onInput({ kind: "power", t: this.mapTime(timestamp) }, timestamp);
     this.power = power;
   }
 
@@ -54,9 +54,12 @@ export class GamepadAdapter {
     this.pressed.fill(false);
   }
 
-  private setLane(lane: Lane, pressed: boolean, t: number): void {
+  private setLane(lane: Lane, pressed: boolean, timestamp: number): void {
     if (this.pressed[lane] === pressed) return;
     this.pressed[lane] = pressed;
-    this.onInput({ kind: pressed ? "down" : "up", lane, t });
+    this.onInput(
+      { kind: pressed ? "down" : "up", lane, t: this.mapTime(timestamp) },
+      timestamp,
+    );
   }
 }

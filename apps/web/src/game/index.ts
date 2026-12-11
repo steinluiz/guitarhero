@@ -9,6 +9,7 @@ export {
   type RestoreGameOptions,
   type StartGameOptions,
   summarizeTiming,
+  TIMING_CENTER_MS,
 } from "./session.ts";
 export {
   CLOCK_CORRECTION_MS,

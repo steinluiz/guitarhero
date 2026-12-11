@@ -67,6 +67,8 @@ export interface HighwayFrame {
 
 export interface HighwayOptions {
   readonly canvas: HTMLCanvasElement;
+  readonly software?: boolean;
+  readonly backdrop?: HTMLCanvasElement;
   /** Device pixel ratio cap, default 2 (same as the legacy game). */
   readonly maxDpr?: number;
 }

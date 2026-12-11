@@ -10,7 +10,8 @@
     "typecheck": "bun --bun tsc -p packages/engine/tsconfig.json && bun --bun tsc -p tsconfig.json",
     "lint": "bun --bun biome check && bun scripts/check-boundaries.ts",
     "test:determinism": "bun scripts/check-determinism.ts",
-    "test:e2e": "bun apps/web/e2e/run.ts"
+    "test:e2e": "bun apps/web/e2e/run.ts",
+    "bench:play": "bun apps/web/e2e/benchmark.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

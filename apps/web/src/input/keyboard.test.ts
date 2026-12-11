@@ -18,6 +18,27 @@ function keyEvent(
   return event;
 }
 
+test("blur releases shared lanes once and accepts fresh presses on focus", () => {
+  const inputs: Input[] = [];
+  const keyboard = new KeyboardAdapter(
+    (time) => time,
+    (input) => inputs.push(input),
+  );
+  const target = new EventTarget();
+  keyboard.attach(target);
+  target.dispatchEvent(keyEvent("keydown", "KeyA", 1));
+  target.dispatchEvent(keyEvent("keydown", "Digit1", 2));
+  target.dispatchEvent(keyEvent("blur", "", 3));
+  target.dispatchEvent(keyEvent("keyup", "KeyA", 4));
+  target.dispatchEvent(keyEvent("keydown", "KeyA", 5));
+  expect(inputs).toEqual([
+    { kind: "down", lane: 0, t: 1 },
+    { kind: "up", lane: 0, t: 3 },
+    { kind: "down", lane: 0, t: 5 },
+  ]);
+  keyboard.detach();
+});
+
 test("maps keydown and keyup from event timestamps and filters auto-repeat", () => {
   const inputs: Input[] = [];
   const clock = new SongClock({

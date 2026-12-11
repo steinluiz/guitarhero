@@ -4,6 +4,7 @@ import type { NoteState } from "@gh/engine";
 import {
   DisplayPool,
   depthScale,
+  FrameBudget,
   itemAt,
   laneX,
   lowerBound,
@@ -11,6 +12,24 @@ import {
   visibleGem,
   windowCapacity,
 } from "../src/layout.ts";
+
+test("quality ignores isolated stalls and pauses, and steps down on persistent pressure", () => {
+  const budget = new FrameBudget();
+  let time = 0;
+  for (let frame = 0; frame < 80; frame++) {
+    time += frame === 40 ? 600 : 16;
+    budget.observe(time, true);
+  }
+  expect(budget.economy).toBe(false);
+  budget.observe(time, false);
+  for (let frame = 0; frame < 60; frame++) {
+    time += 34;
+    budget.observe(time, true);
+  }
+  expect(budget.economy).toBe(false);
+  budget.observe(time + 34, true);
+  expect(budget.economy).toBe(true);
+});
 
 test("the strike line, horizon and lane centers use the legacy perspective at both aspect limits", () => {
   const geometry = new Projection();

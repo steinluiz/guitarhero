@@ -18,10 +18,14 @@ export class HighwayUnsupportedError extends Error {
 export async function selectRenderer(
   template: HTMLCanvasElement,
   resolution: number,
+  software = false,
 ) {
   let canvas = template;
   let cause: unknown;
-  for (const backend of ["webgl", "webgpu", "canvas"] as const) {
+  const backends = software
+    ? (["canvas", "webgl", "webgpu"] as const)
+    : (["webgl", "webgpu", "canvas"] as const);
+  for (const backend of backends) {
     let renderer: Renderer | undefined;
     try {
       if (backend === "webgl" && !isWebGLSupported()) continue;
@@ -41,6 +45,7 @@ export async function selectRenderer(
         backgroundAlpha: 0,
       });
       if (canvas !== template) template.replaceWith(canvas);
+      canvas.dataset.backend = backend;
       return { renderer, canvas };
     } catch (error) {
       cause = error;

@@ -16,7 +16,11 @@ A renderização lê `engine.liveStats`, uma visão somente leitura reutilizada 
 
 `AudioSource` isola a origem do áudio. A interface do jogo usa `YouTubeSource` com um player incorporado e visível. Falhas do YouTube incluem o ID do vídeo quando disponível. A sessão tenta iniciar o áudio novamente depois da contagem regressiva e permite a mesma tentativa por clique. O runtime também oferece `WebAudioSource` para buffers locais. O modo `?dev` carrega sob demanda um diagnóstico que registra o relógio monotônico, a posição, o estado e a velocidade do player do YouTube.
 
-`@gh/highway` desenha a pista, as notas, os efeitos e o HUD em PixiJS. Tenta WebGL, WebGPU e Canvas 2D nessa ordem. O React monta menus, sala, sobreposições e resultados. A interface lê snapshots da sessão via `useSyncExternalStore` a até 4 Hz, enquanto o loop de animação atualiza a pista diretamente. A camada de armazenamento usa chaves versionadas no `localStorage` e migra configurações e gravações existentes.
+`GameSession` encaminha a pressão física à pista sem esperar pelo julgamento. Se o último quadro atrasou pelo menos 500 ms e o relógio está desatualizado, uma nova amostra de áudio pode destravá-lo antes de converter o timestamp. Uma posição realmente congelada não libera novos acertos. A fila só é ordenada se chegarem tempos fora de ordem. `requestAnimationFrame` para no menu, na pausa e no fim; redimensionar solicita um quadro, e iniciar ou retomar reativa o loop.
+
+`@gh/highway` desenha a pista, as notas, os efeitos e o HUD em PixiJS. Em hardware acelerado tenta WebGL, WebGPU e Canvas 2D, nessa ordem. Sem aceleração detectada, tenta Canvas primeiro, com DPR máximo 1 e sem partículas. No Canvas, o fundo da pista ocupa uma camada separada, atualizada apenas ao redimensionar ou mudar o estado do poder. O orçamento adaptativo reduz resolução e efeitos se pelo menos 24 de 60 intervalos válidos de jogo passarem de 25 ms. A redução dura até desmontar o renderer. Não altera o julgamento.
+
+O React monta menus, sala, sobreposições e resultados. A interface lê snapshots da sessão via `useSyncExternalStore`: as fases mudam sem esperar pela amostragem de estatísticas a 4 Hz. A pista lê os dados do engine diretamente. A camada de armazenamento usa chaves versionadas no `localStorage` e migra configurações e gravações existentes.
 
 ## Charts e arquivos públicos
 

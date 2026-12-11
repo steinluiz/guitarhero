@@ -22,7 +22,7 @@ export class MissSounds {
     this.volume = volume;
     if (typeof AudioContext === "undefined") return;
     try {
-      const context = new AudioContext();
+      const context = new AudioContext({ latencyHint: "interactive" });
       const gain = context.createGain();
       gain.connect(context.destination);
       this.context = context;
@@ -75,6 +75,19 @@ export class MissSounds {
     source.connect(gain);
     source.onended = () => source.disconnect();
     source.start();
+  }
+
+  unlock(): void {
+    const context = this.context;
+    if (this.destroyed || this.resuming || context?.state !== "suspended")
+      return;
+    this.resuming = true;
+    void context
+      .resume()
+      .catch(() => {})
+      .finally(() => {
+        this.resuming = false;
+      });
   }
 
   play(): void {
