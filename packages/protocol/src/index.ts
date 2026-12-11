@@ -24,10 +24,12 @@ export {
   type WireChartSet,
 } from "./chart.ts";
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
+export const INCOMPATIBLE_VERSION_CLOSE_CODE = 4002;
 export const MAX_PLAYERS = 8;
 export const MAX_INPUT_BATCH_EVENTS = 128;
-export const MAX_RESUME_EVENTS = 65_536;
+export const MAX_REPLAY_EVENTS = 131_072;
+export const MAX_RESUME_CHUNK_EVENTS = 2048;
 export const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 
 const protocolVersion = z.literal(PROTOCOL_VERSION);
@@ -190,6 +192,12 @@ export const inputsSchema = message("inputs", {
     .refine(orderedInputs, "Inputs must be in time order"),
 });
 export const ackSchema = message("ack", { seq: sequence });
+export const inputsRejectedSchema = message("inputsRejected", {
+  seq: sequence,
+  expectedSeq: sequence,
+  retryAfterMs: z.number().nonnegative().nullable(),
+  message: z.string().min(1).max(500),
+});
 export const playerScoreSchema = z.strictObject({
   id: boundedId,
   name,
@@ -205,6 +213,10 @@ export const scoresSchema = message("scores", {
 export const finishedSchema = message("finished", {
   lastSeq: sequence.nullable(),
   quit: z.boolean().optional(),
+  quitAt: songTimeSchema.optional(),
+}).refine(({ quit, quitAt }) => quitAt === undefined || quit === true);
+export const finishDeferredSchema = message("finishDeferred", {
+  retryAfterMs: z.number().nonnegative(),
 });
 export const playerResultSchema = z.strictObject({
   id: boundedId,
@@ -213,7 +225,15 @@ export const playerResultSchema = z.strictObject({
   quit: z.boolean(),
 });
 export const resultsSchema = message("results", {
-  players: z.array(playerResultSchema).max(MAX_PLAYERS),
+  players: z
+    .array(z.unknown())
+    .max(MAX_PLAYERS)
+    .transform((entries) =>
+      entries.flatMap((entry) => {
+        const parsed = playerResultSchema.safeParse(entry);
+        return parsed.success ? [parsed.data] : [];
+      }),
+    ),
   replayIds: z.record(boundedId, boundedId).optional(),
 });
 export const backToLobbySchema = message("backToLobby", {});
@@ -221,11 +241,16 @@ export const resumeSchema = message("resume", {
   room: roomStateSchema,
   startAt: serverTime.nullable(),
   lastAckSeq: sequence.nullable(),
-  ackedInputs: z
-    .array(inputSchema)
-    .max(MAX_RESUME_EVENTS)
-    .refine(orderedInputs, "Inputs must be in time order"),
+  inputCount: count.max(MAX_REPLAY_EVENTS),
   match: matchSchema.optional(),
+});
+export const resumeInputsSchema = message("resumeInputs", {
+  offset: sequence.max(MAX_REPLAY_EVENTS),
+  events: z
+    .array(inputSchema)
+    .min(1)
+    .max(MAX_RESUME_CHUNK_EVENTS)
+    .refine(orderedInputs, "Inputs must be in time order"),
 });
 export const errorSchema = message("error", {
   message: z.string().min(1).max(500),
@@ -257,9 +282,12 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
   goSchema,
   pongSchema,
   ackSchema,
+  inputsRejectedSchema,
+  finishDeferredSchema,
   scoresSchema,
   resultsSchema,
   resumeSchema,
+  resumeInputsSchema,
   errorSchema,
   leftSchema,
   roomSchema,
@@ -306,19 +334,21 @@ export type CustomChartUpload = z.infer<typeof customChartUploadSchema>;
 export type Match = z.infer<typeof matchSchema>;
 export type MatchRules = z.infer<typeof matchRulesSchema>;
 
-function decode<T>(text: string, schema: z.ZodType<T>): T | null {
+function readJson(text: string): unknown {
   if (
     text.length > MAX_MESSAGE_BYTES ||
     new TextEncoder().encode(text).byteLength > MAX_MESSAGE_BYTES
   )
     return null;
-  let json: unknown;
   try {
-    json = JSON.parse(text);
+    return JSON.parse(text);
   } catch {
     return null;
   }
-  const parsed = schema.safeParse(json);
+}
+
+function decode<T>(text: string, schema: z.ZodType<T>): T | null {
+  const parsed = schema.safeParse(readJson(text));
   return parsed.success ? parsed.data : null;
 }
 
@@ -328,4 +358,38 @@ export function decodeClientMessage(text: string): ClientMessage | null {
 
 export function decodeServerMessage(text: string): ServerMessage | null {
   return decode(text, serverMessageSchema);
+}
+
+const batchHeader = z.object({
+  type: z.literal("inputs"),
+  seq: sequence,
+  protocolVersion,
+});
+const versionError = z.strictObject({
+  type: z.literal("error"),
+  protocolVersion: z.int().positive(),
+  message: z.string().min(1).max(500),
+});
+
+export function decodeClientFrame(text: string) {
+  const json = readJson(text);
+  const message = clientMessageSchema.safeParse(json);
+  if (message.success)
+    return { kind: "message", message: message.data } as const;
+  const batch = batchHeader.safeParse(json);
+  if (batch.success)
+    return { kind: "invalidInputs", seq: batch.data.seq } as const;
+  const hello = helloHandshakeSchema.safeParse(json);
+  if (hello.success && hello.data.protocolVersion !== PROTOCOL_VERSION)
+    return {
+      kind: "incompatible",
+      version: hello.data.protocolVersion,
+    } as const;
+  return null;
+}
+
+export function isVersionError(text: string, message: string): boolean {
+  if (text.length > 2048) return false;
+  const parsed = versionError.safeParse(readJson(text));
+  return parsed.success && parsed.data.message === message;
 }

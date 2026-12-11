@@ -1,17 +1,13 @@
 import { chartId, parseMidiFile } from "@gh/charts";
 import type { Chart, Input, ReplayOffsets } from "@gh/engine";
-import type {
-  Match,
-  ResumeMessage,
-  RoomState,
-  ScoresMessage,
-} from "@gh/protocol";
+import type { Match, RoomState, ScoresMessage } from "@gh/protocol";
 import { selectDifficulty } from "../../../chart-selection.ts";
 import { missingChart, reloadPage } from "../../../pt-BR.ts";
 import { SONGS } from "../../../song-catalog.ts";
+import { AudioSourceError } from "../audio/source.ts";
 import type { GameResult, GameSession } from "../game/index.ts";
 import { confirmQuit, errorText, matchLoadFailed } from "../i18n/pt-BR.ts";
-import type { NetClient } from "./client.ts";
+import type { NetClient, NetEvents } from "./client.ts";
 
 export interface MultiplayerBinding {
   readonly client: NetClient;
@@ -51,6 +47,7 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
   const { client, game } = binding;
   let matchLoad: AbortController | null = null;
   let chartKey: string | null = null;
+  let matchVideoId: string | null = null;
   let room: RoomState | null = null;
   let scoreboard:
     | {
@@ -62,15 +59,23 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
       }[]
     | null = null;
   let go: number | null = null;
-  let resume: { message: ResumeMessage; pending: readonly Input[] } | null =
-    null;
+  let resume: {
+    message: NetEvents["resume"];
+    pending: readonly Input[];
+  } | null = null;
   let localResult: GameResult | null = null;
+  let relinquished: {
+    chartId: string | null;
+    roomCode: string | undefined;
+    startAt: number | null;
+  } | null = null;
   let started = false;
 
   function reset(): void {
     matchLoad?.abort();
     matchLoad = null;
     chartKey = null;
+    matchVideoId = null;
     go = null;
     resume = null;
     scoreboard = null;
@@ -105,7 +110,14 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
   }
 
   function playbackError(event: Event): void {
-    if (matchLoad && !localResult) fail((event as CustomEvent<Error>).detail);
+    const error = (event as CustomEvent<Error>).detail;
+    if (
+      error instanceof AudioSourceError &&
+      error.videoId &&
+      error.videoId !== matchVideoId
+    )
+      return;
+    if (matchLoad && !localResult) fail(error);
   }
   binding.audioEvents?.addEventListener("error", playbackError);
 
@@ -130,7 +142,15 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
         videoId: match.song.videoId,
         onEnd(result) {
           localResult = result;
-          client.finish(result.quit);
+          relinquished = {
+            chartId: chartKey,
+            roomCode: room?.code,
+            startAt: go,
+          };
+          started = false;
+          matchLoad = null;
+          resume = null;
+          client.finish(result.quit, result.quitAt ?? undefined);
           binding.onEnd?.(result);
         },
         multiplayer: {
@@ -162,6 +182,7 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
     matchLoad?.abort();
     matchLoad = new AbortController();
     chartKey = match.chartId;
+    matchVideoId = match.song.videoId;
     void load(match, matchLoad);
   }
 
@@ -187,9 +208,15 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
     client.on("room", (message) => {
       room = message.room;
       if (room.state === "lobby") reset();
+      else if (
+        started &&
+        room.players.some(({ id, finished }) => id === client.id && finished)
+      )
+        reset();
     }),
     client.on("load", (match) => {
       reset();
+      relinquished = null;
       begin(match);
     }),
     client.on("go", (message) => {
@@ -212,6 +239,12 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
         if (game.phase !== "ended") reset();
         return;
       }
+      if (
+        relinquished?.chartId === message.match.chartId &&
+        relinquished.roomCode === message.room.code &&
+        relinquished.startAt === message.startAt
+      )
+        return;
       if (!sameMatch) reset();
       resume = { message, pending: client.pendingInputs() };
       go = message.startAt;
@@ -220,6 +253,12 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
     }),
     client.on("pong", applyStart),
     client.on("scores", scores),
+    client.on("inputsRejected", (message) => {
+      if (message.retryAfterMs !== null || !started) return;
+      relinquished = { chartId: chartKey, roomCode: room?.code, startAt: go };
+      reset();
+      binding.onError?.(message.message);
+    }),
     client.on("results", ({ players }) => {
       const official = players.find(({ id }) => id === client.id);
       if (

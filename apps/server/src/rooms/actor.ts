@@ -10,11 +10,13 @@ import {
 import {
   type ClientMessage,
   MAX_PLAYERS,
-  MAX_RESUME_EVENTS,
+  MAX_REPLAY_EVENTS,
+  MAX_RESUME_CHUNK_EVENTS,
   MAX_SONG_TIME_MS,
   type Match,
   type Player,
   type PlayerResult,
+  type PlayerScore,
   PROTOCOL_VERSION,
   type RoomState,
   type ServerMessage,
@@ -32,8 +34,12 @@ export const LOAD_TIMEOUT_MS = 25_000;
 export const START_DELAY_MS = 4_000;
 export const SCORE_INTERVAL_MS = 250;
 export const SEAT_HOLD_MS = 60_000;
+export const MATCH_FINISH_ALLOWANCE_MS = LOAD_TIMEOUT_MS + SEAT_HOLD_MS;
+export const INPUT_HISTORY_TOLERANCE_MS = 5000;
+export const RESUME_CATCH_UP_MS = 5000;
 
 const INPUT_LEAD_TOLERANCE_MS = 750;
+const SCORE_PROJECTION_ALLOWANCE_MS = 500;
 const INPUTS_PER_MS = 0.08;
 const INPUT_BURST = 48;
 
@@ -49,6 +55,8 @@ interface Seat extends Player {
   readonly batch: InputBatch | null;
   readonly stats: Stats | null;
   readonly quit: boolean;
+  readonly watermark: number;
+  readonly catchUp: { readonly until: number; readonly from: number } | null;
 }
 
 interface ActiveMatch {
@@ -95,7 +103,12 @@ export type RoomAction =
       readonly id: string;
       readonly message: RoomCommand;
     }
-  | { readonly type: "loadTimeout" | "scoreTick" }
+  | { readonly type: "loadTimeout" | "scoreTick" | "matchDeadline" }
+  | {
+      readonly type: "invalidInputs";
+      readonly id: string;
+      readonly seq: number;
+    }
   | {
       readonly type: "seatTimeout";
       readonly id: string;
@@ -140,6 +153,10 @@ export type RoomEffect =
       readonly through: number;
       readonly final: boolean;
     }
+  | {
+      readonly type: "projectScores";
+      readonly players: readonly (PlayerScore & { readonly through: number })[];
+    }
   | { readonly type: "clearEngines" };
 
 export interface RoomTransition {
@@ -172,6 +189,8 @@ function resetSeat(
     batch: null,
     stats: null,
     quit: false,
+    watermark: -Infinity,
+    catchUp: null,
   };
 }
 
@@ -210,9 +229,16 @@ function progress(room: Room, now: number): RoomTransition {
     room.state === "playing" &&
     room.players.every(({ finished, stats }) => finished && stats !== null)
   ) {
-    const next = { ...room, state: "results" } as const;
+    const next = {
+      ...room,
+      state: "results",
+      match: null,
+      players: room.players.map((player) => ({ ...player, batch: null })),
+    } as const;
     return publishRoom(next, [
       { type: "cancelTimer", key: "scores" },
+      { type: "cancelTimer", key: "deadline" },
+      { type: "clearEngines" },
       broadcast({ type: "results", players: results(next) }),
     ]);
   }
@@ -220,6 +246,8 @@ function progress(room: Room, now: number): RoomTransition {
 }
 
 function go(room: Room, now: number): RoomTransition {
+  const { match } = room;
+  if (!match) return { room, effects: [] };
   const next = {
     ...room,
     state: "playing",
@@ -234,6 +262,14 @@ function go(room: Room, now: number): RoomTransition {
       delay: SCORE_INTERVAL_MS,
       action: { type: "scoreTick" },
     },
+    {
+      type: "timer",
+      key: "deadline",
+      delay:
+        Math.max(0, START_DELAY_MS + match.wire.song.offsetMs + match.endTime) +
+        MATCH_FINISH_ALLOWANCE_MS,
+      action: { type: "matchDeadline" },
+    },
   ];
   if (room.players.every(({ finished }) => finished)) {
     const completed = progress(next, now);
@@ -245,42 +281,116 @@ function go(room: Room, now: number): RoomTransition {
   return publishRoom(next, effects);
 }
 
+function elapsedSongTime(room: Room, match: ActiveMatch, now: number): number {
+  return room.startAt === null
+    ? -COUNTDOWN_MS - match.wire.song.offsetMs
+    : now - room.startAt - match.wire.song.offsetMs;
+}
+
+function lastInputTime(player: Seat, match: ActiveMatch): number {
+  return (
+    player.batch?.events.at(-1)?.t ?? -COUNTDOWN_MS - match.wire.song.offsetMs
+  );
+}
+
+function finalizeSeat(
+  room: Room,
+  player: Seat,
+  through: number,
+  quit: boolean,
+  effects: RoomEffect[] = [],
+): RoomTransition {
+  return {
+    room: replaceSeat(room, { ...player, finished: true, quit }),
+    effects: [
+      ...effects,
+      {
+        type: "score",
+        id: player.id,
+        events: [],
+        through,
+        final: true,
+      },
+    ],
+  };
+}
+
+const INPUT_REJECTED = "Entradas da partida recusadas.";
+const INPUT_RETRY = "Aguarde para reenviar as entradas da partida.";
+
+function rejectInputs(
+  room: Room,
+  player: Seat,
+  seq: number,
+  retryAfterMs: number | null,
+): RoomTransition {
+  const response = send(player.id, {
+    type: "inputsRejected",
+    seq,
+    expectedSeq: (player.batch?.seq ?? -1) + 1,
+    retryAfterMs,
+    message: retryAfterMs === null ? INPUT_REJECTED : INPUT_RETRY,
+  });
+  if (
+    retryAfterMs === null &&
+    (room.state === "playing" || room.state === "loading") &&
+    room.match &&
+    !player.finished
+  )
+    return finalizeSeat(room, player, lastInputTime(player, room.match), true, [
+      response,
+    ]);
+  return { room, effects: [response] };
+}
+
 function scoreInputs(
   room: Room,
   player: Seat,
   message: Extract<ClientMessage, { type: "inputs" }>,
   now: number,
 ): RoomTransition {
+  if (room.state === "loading")
+    return rejectInputs(room, player, message.seq, 250);
   if (room.state !== "playing" || !room.match || room.startAt === null)
-    return { room, effects: [] };
+    return rejectInputs(room, player, message.seq, null);
   const last = player.batch;
   if (last && message.seq <= last.seq)
     return { room, effects: [send(player.id, { type: "ack", seq: last.seq })] };
   if (player.finished || message.seq !== (last?.seq ?? -1) + 1)
-    return { room, effects: [] };
+    return rejectInputs(room, player, message.seq, null);
 
   const offset = room.match.wire.song.offsetMs;
   const minTime = -COUNTDOWN_MS - offset - INPUT_LEAD_TOLERANCE_MS;
+  const elapsed = elapsedSongTime(room, room.match, now);
   const maxTime = Math.min(
     room.match.endTime,
     MAX_SONG_TIME_MS,
-    now - room.startAt - offset + INPUT_LEAD_TOLERANCE_MS,
+    elapsed + INPUT_LEAD_TOLERANCE_MS,
   );
+  const historyStart =
+    player.catchUp && now <= player.catchUp.until
+      ? player.catchUp.from
+      : Math.max(player.watermark, elapsed) - INPUT_HISTORY_TOLERANCE_MS;
   const total = (last?.total ?? 0) + message.events.length;
-  if (total > MAX_RESUME_EVENTS) return { room, effects: [] };
+  if (total > MAX_REPLAY_EVENTS)
+    return rejectInputs(room, player, message.seq, null);
   let previousTime = last?.events.at(-1)?.t ?? minTime;
   let credit = last?.credit ?? INPUT_BURST;
   for (const { t } of message.events) {
-    if (t < previousTime || t > maxTime) return { room, effects: [] };
+    if (t < previousTime || t < historyStart || t > maxTime)
+      return rejectInputs(room, player, message.seq, null);
     credit =
       Math.min(INPUT_BURST, credit + (t - previousTime) * INPUTS_PER_MS) - 1;
-    if (credit < 0) return { room, effects: [] };
+    if (credit < 0) return rejectInputs(room, player, message.seq, null);
     previousTime = t;
   }
+  if (previousTime > elapsed)
+    return rejectInputs(room, player, message.seq, previousTime - elapsed);
 
   return {
     room: replaceSeat(room, {
       ...player,
+      watermark: Math.max(player.watermark, elapsed),
       batch: {
         seq: message.seq,
         events: message.events,
@@ -397,26 +507,43 @@ function command(
       if (
         room.match &&
         !player.finished &&
-        (room.state === "playing" ||
-          (room.state === "loading" && message.quit)) &&
-        message.lastSeq === (player.batch?.seq ?? null)
+        (room.state === "playing" || (room.state === "loading" && message.quit))
       ) {
+        const { match } = room;
+        if (message.lastSeq !== (player.batch?.seq ?? null))
+          return {
+            room,
+            effects: [
+              send(player.id, {
+                type: "finishDeferred",
+                retryAfterMs: SCORE_INTERVAL_MS,
+              }),
+            ],
+          };
         const quit = message.quit ?? false;
-        return {
-          room: replaceSeat(room, { ...player, finished: true, quit }),
-          effects: [
-            {
-              type: "score",
-              id: player.id,
-              events: [],
-              final: true,
-              through: quit
-                ? (player.batch?.events.at(-1)?.t ??
-                  -COUNTDOWN_MS - room.match.wire.song.offsetMs)
-                : room.match.endTime,
-            },
-          ],
-        };
+        const elapsed = elapsedSongTime(room, match, now);
+        const last = lastInputTime(player, match);
+        const through = quit ? (message.quitAt ?? last) : match.endTime;
+        if (
+          quit &&
+          (through <
+            (player.batch?.events.at(-1)?.t ??
+              last - INPUT_LEAD_TOLERANCE_MS) ||
+            through > match.endTime ||
+            through > elapsed + INPUT_LEAD_TOLERANCE_MS)
+        )
+          return finalizeSeat(room, player, Math.min(last, elapsed), true);
+        if (through > elapsed)
+          return {
+            room,
+            effects: [
+              send(player.id, {
+                type: "finishDeferred",
+                retryAfterMs: through - elapsed,
+              }),
+            ],
+          };
+        return finalizeSeat(room, player, through, quit);
       }
       break;
     case "backToLobby":
@@ -485,14 +612,42 @@ export const RoomActor = {
   reduce(room: Room, action: RoomAction, now: number): RoomTransition {
     if (action.type === "loadTimeout" && room.state === "loading")
       return go(room, now);
-    if (action.type === "scoreTick" && room.state === "playing") {
+    if (
+      action.type === "matchDeadline" &&
+      room.state === "playing" &&
+      room.match
+    ) {
+      const { match } = room;
+      const effects: RoomEffect[] = [];
+      let next = room;
+      for (const player of room.players) {
+        if (player.finished) continue;
+        const final = finalizeSeat(
+          next,
+          player,
+          lastInputTime(player, match),
+          true,
+        );
+        if (final.room) next = final.room;
+        effects.push(...final.effects);
+      }
+      return { room: next, effects };
+    }
+    if (action.type === "scoreTick" && room.state === "playing" && room.match) {
+      const elapsed = elapsedSongTime(room, room.match, now);
+      const cutoff = Math.min(elapsed, room.match.endTime);
+      const players = room.players.map((player) =>
+        player.presence.kind === "connected" && !player.finished
+          ? { ...player, watermark: Math.max(player.watermark, elapsed) }
+          : player,
+      );
       return {
-        room,
+        room: { ...room, players },
         effects: [
-          broadcast({
-            type: "scores",
-            players: room.players.map(
-              ({ id, name, stats, finished, quit }) => ({
+          {
+            type: "projectScores",
+            players: players.map(
+              ({ id, name, stats, finished, quit, watermark }) => ({
                 id,
                 name,
                 score: stats?.score ?? 0,
@@ -500,9 +655,13 @@ export const RoomActor = {
                 accuracy: stats?.accuracy ?? 0,
                 finished,
                 quit,
+                through: Math.min(
+                  cutoff,
+                  watermark + SCORE_PROJECTION_ALLOWANCE_MS,
+                ),
               }),
             ),
-          }),
+          },
           {
             type: "timer",
             key: "scores",
@@ -546,22 +705,52 @@ export const RoomActor = {
       case "rename":
         return publishRoom(replaceSeat(room, { ...player, name: action.name }));
       case "connect": {
+        const catchUp =
+          room.state === "playing" &&
+          room.match &&
+          player.presence.kind === "disconnected"
+            ? {
+                until: now + RESUME_CATCH_UP_MS,
+                from:
+                  elapsedSongTime(room, room.match, player.presence.since) -
+                  INPUT_HISTORY_TOLERANCE_MS,
+              }
+            : null;
         const next = replaceSeat(room, {
           ...player,
           name: action.name,
           presence: { kind: "connected" },
+          catchUp,
+          watermark: room.match
+            ? Math.max(player.watermark, elapsedSongTime(room, room.match, now))
+            : player.watermark,
         });
         const batches: (readonly Input[])[] = [];
         for (let batch = player.batch; batch; batch = batch.previous)
           batches.push(batch.events);
+        const replay = batches.reverse().flat();
+        const chunks: RoomEffect[] = [];
+        for (
+          let offset = 0;
+          offset < replay.length;
+          offset += MAX_RESUME_CHUNK_EVENTS
+        )
+          chunks.push(
+            send(id, {
+              type: "resumeInputs",
+              offset,
+              events: replay.slice(offset, offset + MAX_RESUME_CHUNK_EVENTS),
+            }),
+          );
         return publishRoom(next, [
           { type: "cancelTimer", key: id },
+          ...chunks,
           send(id, {
             type: "resume",
             room: RoomActor.snapshot(next),
             startAt: next.startAt,
             lastAckSeq: player.batch?.seq ?? null,
-            ackedInputs: batches.reverse().flat(),
+            inputCount: replay.length,
             ...(next.match ? { match: next.match.wire } : {}),
           }),
           ...(next.state === "results"
@@ -612,6 +801,10 @@ export const RoomActor = {
       case "command":
         if (player.presence.kind === "connected")
           return command(room, player, action.message, now);
+        break;
+      case "invalidInputs":
+        if (player.presence.kind === "connected")
+          return rejectInputs(room, player, action.seq, null);
         break;
       case "scored": {
         const next = replaceSeat(room, { ...player, stats: action.stats });

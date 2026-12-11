@@ -3,9 +3,12 @@ import { chartId, normalizeChart } from "@gh/charts";
 import { ENGINE_VERSION, Engine, type Input } from "@gh/engine";
 import {
   decodeServerMessage,
+  isVersionError,
   PROTOCOL_VERSION,
   type ServerMessage,
 } from "@gh/protocol";
+import { reloadPage } from "../../../pt-BR.ts";
+import { SONGS } from "../../../song-catalog.ts";
 import { NetClient, type NetEvents } from "../../../web/src/net/client.ts";
 import { startServer } from "./server.ts";
 
@@ -123,6 +126,9 @@ test("Bun server runs a full match and replays buffered input after reconnect", 
     h(first);
     g(first);
     await guestFirstAck;
+    await next(host, "scores", ({ players }) =>
+      players.some(({ id, score }) => id === a.id && score > 50),
+    );
     const reconnect = next(guest, "resume");
     const disconnected = next(host, "room", ({ room }) =>
       room.players.some(
@@ -205,43 +211,188 @@ test("drops invalid messages and rejects incompatible protocol or engine version
       { protocolVersion: PROTOCOL_VERSION, engineVersion: "incompatível" },
     ]) {
       const socket = new WebSocket(url);
-      const response = await new Promise<ServerMessage | null>(
-        (resolve, reject) => {
-          socket.addEventListener(
-            "error",
-            () => reject(new Error("Socket error")),
-            { once: true },
-          );
-          socket.addEventListener(
-            "message",
-            ({ data }) => resolve(decodeServerMessage(String(data))),
-            { once: true },
-          );
-          socket.addEventListener(
-            "open",
-            () => {
-              socket.send("{");
-              socket.send(
-                JSON.stringify({
-                  type: "create",
-                  protocolVersion: PROTOCOL_VERSION,
-                  unexpected: true,
-                }),
-              );
-              socket.send(
-                JSON.stringify({ type: "hello", name: "Lia", ...versions }),
-              );
-            },
-            { once: true },
-          );
-        },
+      const response = await new Promise<string>((resolve, reject) => {
+        socket.addEventListener(
+          "error",
+          () => reject(new Error("Socket error")),
+          { once: true },
+        );
+        socket.addEventListener(
+          "message",
+          ({ data }) => resolve(String(data)),
+          { once: true },
+        );
+        socket.addEventListener(
+          "open",
+          () => {
+            socket.send("{");
+            socket.send(
+              JSON.stringify({
+                type: "create",
+                protocolVersion: PROTOCOL_VERSION,
+                unexpected: true,
+              }),
+            );
+            socket.send(
+              JSON.stringify({ type: "hello", name: "Lia", ...versions }),
+            );
+          },
+          { once: true },
+        );
+      });
+      expect(isVersionError(response, reloadPage)).toBe(true);
+      expect(JSON.parse(response).protocolVersion).toBe(
+        versions.protocolVersion,
       );
-      expect(response?.type).toBe("error");
-      if (response?.type === "error")
-        expect(response.message).toContain("recarregue a página");
       socket.close();
     }
   } finally {
     await stop();
+  }
+});
+
+test("server caps sessions, rooms and the retained chart budget across connections", async () => {
+  const chart = normalizeChart({ notes: [{ t: 100, lane: 0, len: 0 }] });
+  const { server, stop } = await startServer({
+    port: 0,
+    hostname: "127.0.0.1",
+    limits: {
+      maxSessions: 3,
+      maxRooms: 2,
+      maxCustomChartBytes: Buffer.byteLength(JSON.stringify(chart)),
+    },
+  });
+  const url = new URL("/ws", server.url);
+  url.protocol = "ws:";
+  const clients = ["Lia", "Rui", "Ali", "Bia"].map(
+    (name) => new NetClient({ url: url.href, name }),
+  );
+  const [host, guest, third, overflow] = clients;
+  if (!host || !guest || !third || !overflow)
+    throw new Error("Missing clients");
+  try {
+    await Promise.all([host.connect(), guest.connect(), third.connect()]);
+    const busy = next(overflow, "error");
+    const connection = overflow.connect();
+    void connection.catch(() => {});
+    expect((await busy).message).toContain("ocupado");
+    await expect(connection).rejects.toThrow();
+
+    for (const client of [host, guest]) {
+      const created = next(client, "room");
+      client.send({ type: "create" });
+      await created;
+    }
+    const rooms = next(third, "error");
+    third.send({ type: "create" });
+    expect((await rooms).message).toContain("limite de salas");
+
+    const upload = {
+      title: "Teste",
+      artist: "",
+      videoId: "abcdefghijk",
+      offsetMs: 0,
+      charts: { medium: chart },
+    };
+    const selected = next(
+      host,
+      "room",
+      ({ room }) => room.song?.custom === true,
+    );
+    host.send({ type: "setSong", chart: upload });
+    await selected;
+    const charts = next(guest, "error");
+    guest.send({ type: "setSong", chart: upload });
+    expect((await charts).message).toContain("limite de charts");
+    const catalog = SONGS[0];
+    if (!catalog) throw new Error("Missing catalog");
+    const replaced = next(
+      host,
+      "room",
+      ({ room }) => room.song?.custom === false,
+    );
+    host.send({ type: "setSong", catalogId: catalog.id });
+    await replaced;
+    const released = next(
+      guest,
+      "room",
+      ({ room }) => room.song?.custom === true,
+    );
+    guest.send({ type: "setSong", chart: upload });
+    await released;
+  } finally {
+    for (const client of clients) client.close();
+    await stop();
+  }
+});
+
+test("server rejects oversized queued socket work before decoding", async () => {
+  const { server, stop } = await startServer({
+    port: 0,
+    hostname: "127.0.0.1",
+    limits: { maxQueuedBytes: 512 },
+  });
+  const url = new URL("/ws", server.url);
+  url.protocol = "ws:";
+  const socket = new WebSocket(url);
+  try {
+    const received = new Promise<ServerMessage | null>((resolve) => {
+      socket.addEventListener(
+        "message",
+        ({ data }) => resolve(decodeServerMessage(String(data))),
+        { once: true },
+      );
+    });
+    await new Promise<void>((resolve) =>
+      socket.addEventListener("open", () => resolve(), { once: true }),
+    );
+    socket.send(" ".repeat(513));
+    expect(await received).toMatchObject({
+      type: "error",
+      message: expect.stringContaining("mensagens demais"),
+    });
+  } finally {
+    socket.close();
+    await stop();
+  }
+});
+
+test("a previous protocol error tells the client to reload without reconnecting", async () => {
+  let connections = 0;
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch(request, server) {
+      if (server.upgrade(request)) return;
+      return new Response(null, { status: 426 });
+    },
+    websocket: {
+      open(socket) {
+        connections++;
+        socket.send(
+          JSON.stringify({
+            type: "error",
+            protocolVersion: PROTOCOL_VERSION - 1,
+            message: reloadPage,
+          }),
+        );
+        socket.close(1002);
+      },
+      message() {},
+    },
+  });
+  const url = new URL("/ws", server.url);
+  url.protocol = "ws:";
+  const client = new NetClient({ url: url.href, name: "Lia" });
+  try {
+    const error = next(client, "error");
+    await expect(client.connect()).rejects.toThrow("recarregue a página");
+    expect((await error).message).toBe(reloadPage);
+    await Bun.sleep(350);
+    expect(connections).toBe(1);
+    await expect(client.connect()).rejects.toThrow("recarregue a página");
+  } finally {
+    client.close();
+    await server.stop(true);
   }
 });

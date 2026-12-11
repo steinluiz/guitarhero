@@ -33,16 +33,16 @@ export function assignPhrases(
     let first = 0;
     for (const { t0, t1 } of ranges) {
       while ((notes[first]?.t ?? Infinity) < t0 - CHORD_TOLERANCE_MS) first++;
-      let end = first;
+      const start = first;
       for (
-        let note = notes[end];
+        let note = notes[first];
         note && note.t < t1 - CHORD_TOLERANCE_MS;
-        note = notes[++end]
+        note = notes[++first]
       ) {
         note.starPhrase = phrases.length;
       }
-      if (end > first)
-        phrases.push({ total: end - first, hit: 0, failed: false });
+      if (first > start)
+        phrases.push({ total: first - start, hit: 0, failed: false });
     }
   } else {
     let count = 0;

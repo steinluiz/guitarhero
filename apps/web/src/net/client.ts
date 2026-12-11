@@ -2,10 +2,14 @@ import { ENGINE_VERSION, type Input } from "@gh/engine";
 import {
   type ClientMessage,
   decodeServerMessage,
+  INCOMPATIBLE_VERSION_CLOSE_CODE,
   type InputsMessage,
+  isVersionError,
   MAX_INPUT_BATCH_EVENTS,
   MAX_MESSAGE_BYTES,
+  MAX_REPLAY_EVENTS,
   PROTOCOL_VERSION,
+  type ResumeMessage,
   type RoomState,
   type ServerMessage,
   type WelcomeMessage,
@@ -25,7 +29,9 @@ export type RoomCommand = Exclude<
   { type: "hello" | "inputs" | "ping" | "finished" | "loaded" }
 >;
 export type NetEvents = {
-  [K in ServerMessage["type"]]: Extract<ServerMessage, { type: K }>;
+  [K in ServerMessage["type"]]: K extends "resume"
+    ? ResumeMessage & { readonly ackedInputs: readonly Input[] }
+    : Extract<ServerMessage, { type: K }>;
 } & {
   disconnect: CloseEvent;
 };
@@ -77,14 +83,23 @@ export class NetClient {
   private token: string | null = null;
   private ready = false;
   private active = false;
+  private incompatible = false;
   private name: string;
   private roomState: RoomState | null = null;
   private startAt: number | null = null;
   private awaitingResume = false;
   private splitLoad: Extract<ServerMessage, { type: "load" }> | null = null;
+  private resumeInputs: Input[] = [];
   private nextSeq = 0;
+  private retryInputsAt = 0;
+  private inputsTerminal = false;
   private loadedPending = false;
-  private finishPending: { quit: boolean; sent: boolean } | null = null;
+  private finishPending: {
+    quit: boolean;
+    quitAt?: number;
+    sent: boolean;
+    retryAt: number;
+  } | null = null;
   private flushTimer: ReturnType<typeof setInterval> | null = null;
   private pingTimer: ReturnType<typeof setTimeout> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -133,6 +148,7 @@ export class NetClient {
   }
 
   connect(): Promise<WelcomeMessage> {
+    if (this.incompatible) return Promise.reject(new Error(reloadPage));
     if (!this.cleanName()) return Promise.reject(new Error(nameRequired));
     if (this.ready && this.welcome) return Promise.resolve(this.welcome);
     if (this.attempt) return this.attempt.promise;
@@ -191,7 +207,7 @@ export class NetClient {
   }
 
   queueInput(input: Input): void {
-    if (!this.finishPending) this.pending.push(input);
+    if (!this.finishPending && !this.inputsTerminal) this.pending.push(input);
   }
 
   pendingInputs(): readonly Input[] {
@@ -201,8 +217,14 @@ export class NetClient {
     ];
   }
 
-  finish(quit = false): void {
-    this.finishPending ??= { quit, sent: false };
+  finish(quit = false, quitAt?: number): void {
+    if (this.inputsTerminal) return;
+    this.finishPending ??= {
+      quit,
+      ...(quitAt !== undefined ? { quitAt } : {}),
+      sent: false,
+      retryAt: 0,
+    };
     this.flush();
   }
 
@@ -253,12 +275,18 @@ export class NetClient {
       if (this.socket !== socket || typeof event.data !== "string") return;
       const message = decodeServerMessage(event.data);
       if (message) this.receive(message);
+      else if (isVersionError(event.data, reloadPage)) this.failVersion();
     });
     socket.addEventListener("close", (event) => {
       if (this.socket !== socket) return;
+      if (event.code === INCOMPATIBLE_VERSION_CLOSE_CODE) {
+        this.failVersion();
+        return;
+      }
       this.socket = null;
       this.ready = false;
       this.splitLoad = null;
+      this.resumeInputs = [];
       this.clearTimers();
       this.attempt?.reject(new Error(connectionFailed));
       this.attempt = null;
@@ -319,6 +347,8 @@ export class NetClient {
     this.pending.length = this.batches.length = 0;
     this.loadedPending = false;
     this.finishPending = null;
+    this.inputsTerminal = false;
+    this.retryInputsAt = 0;
     this.nextSeq = 0;
     this.startAt = null;
   }
@@ -347,6 +377,9 @@ export class NetClient {
       startAt: this.startAt,
       batches: this.batches.map((batch) => batch.message),
       quit: this.finishPending?.quit ?? null,
+      ...(this.finishPending?.quitAt !== undefined
+        ? { quitAt: this.finishPending.quitAt }
+        : {}),
     });
   }
 
@@ -354,18 +387,20 @@ export class NetClient {
     if (!this.ready || this.awaitingResume) return;
     if (this.loadedPending && this.write({ type: "loaded" }))
       this.loadedPending = false;
-    if (this.roomState?.state === "playing") {
+    if (this.roomState?.state === "playing" && !this.inputsTerminal) {
       this.batchPending();
-      for (const batch of this.batches) {
-        if (batch.sent) continue;
-        if (!this.write(batch.message)) return;
-        batch.sent = true;
+      const batch = this.batches[0];
+      if (batch) {
+        if (!batch.sent && this.now() >= this.retryInputsAt)
+          batch.sent = this.write(batch.message);
+        return;
       }
     }
     const finish = this.finishPending;
     if (
       finish &&
       !finish.sent &&
+      this.now() >= finish.retryAt &&
       (this.roomState?.state === "playing" ||
         (this.roomState?.state === "loading" && finish.quit))
     ) {
@@ -373,6 +408,7 @@ export class NetClient {
         type: "finished",
         lastSeq: this.nextSeq ? this.nextSeq - 1 : null,
         quit: finish.quit,
+        ...(finish.quitAt !== undefined ? { quitAt: finish.quitAt } : {}),
       });
     }
   }
@@ -413,8 +449,51 @@ export class NetClient {
       case "ack":
         this.ack(message.seq);
         this.emit("ack", message);
+        this.flush();
         return;
+      case "inputsRejected": {
+        if (message.retryAfterMs === null) {
+          this.inputsTerminal = true;
+          this.batches.length = this.pending.length = 0;
+          this.finishPending = null;
+        } else {
+          const batch = this.batches[0];
+          if (batch?.message.seq === message.seq) {
+            batch.sent = false;
+            this.retryInputsAt = this.now() + message.retryAfterMs;
+          }
+        }
+        this.emit("inputsRejected", message);
+        return;
+      }
+      case "finishDeferred":
+        if (this.finishPending) {
+          this.finishPending.sent = false;
+          this.finishPending.retryAt = this.now() + message.retryAfterMs;
+        }
+        this.emit("finishDeferred", message);
+        return;
+      case "resumeInputs": {
+        if (!this.awaitingResume) return;
+        const previous = this.resumeInputs.at(-1)?.t ?? -Infinity;
+        if (
+          this.resumeInputs.length !== message.offset ||
+          message.offset + message.events.length > MAX_REPLAY_EVENTS ||
+          (message.events[0]?.t ?? Infinity) < previous
+        ) {
+          this.socket?.close();
+          return;
+        }
+        this.resumeInputs.push(...message.events);
+        return;
+      }
       case "resume": {
+        const ackedInputs = this.resumeInputs;
+        this.resumeInputs = [];
+        if (ackedInputs.length !== message.inputCount) {
+          this.socket?.close();
+          return;
+        }
         this.awaitingResume = false;
         if (this.startAt !== null && this.startAt !== message.startAt)
           this.resetMatch();
@@ -432,9 +511,23 @@ export class NetClient {
             this.nextSeq = Math.max(this.nextSeq, batch.seq + 1);
           }
           if (checkpoint.quit !== null)
-            this.finishPending = { quit: checkpoint.quit, sent: false };
+            this.finishPending = {
+              quit: checkpoint.quit,
+              ...(checkpoint.quitAt !== undefined
+                ? { quitAt: checkpoint.quitAt }
+                : {}),
+              sent: false,
+              retryAt: 0,
+            };
         }
         this.ack(message.lastAckSeq);
+        const self = message.room.players.find(({ id }) => id === this.id);
+        if (self?.finished) {
+          this.inputsTerminal = true;
+          this.batches.length = this.pending.length = 0;
+          this.finishPending = null;
+        }
+        this.retryInputsAt = 0;
         for (const batch of this.batches) batch.sent = false;
         if (this.finishPending) this.finishPending.sent = false;
         const split = this.splitLoad;
@@ -443,7 +536,7 @@ export class NetClient {
           const { type: _type, protocolVersion: _version, ...match } = split;
           message = { ...message, match };
         }
-        this.emit("resume", message);
+        this.emit("resume", { ...message, ackedInputs });
         this.flush();
         return;
       }
@@ -455,6 +548,15 @@ export class NetClient {
           this.resetMatch();
         this.awaitingResume = false;
         this.updateRoom(message.room);
+        if (
+          message.room.players.some(
+            ({ id, finished }) => id === this.id && finished,
+          )
+        ) {
+          this.inputsTerminal = true;
+          this.batches.length = this.pending.length = 0;
+          this.finishPending = null;
+        }
         this.emit("room", message);
         return;
       case "load":
@@ -491,6 +593,8 @@ export class NetClient {
   }
 
   private failVersion(): void {
+    if (this.incompatible) return;
+    this.incompatible = true;
     this.attempt?.reject(new Error(reloadPage));
     this.attempt = null;
     this.close();

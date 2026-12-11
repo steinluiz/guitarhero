@@ -111,6 +111,44 @@ test("chartId hashes canonical JSON with SHA-256", async () => {
   ).not.toBe(expected);
 });
 
+test("chart IDs match Web Crypto when subtle is unavailable on HTTP", async () => {
+  const charts = [
+    normalizeChart({ notes: [] }),
+    normalizeChart({
+      notes: Array.from({ length: 129 }, (_, t) => ({
+        t: t / 3,
+        lane: 0,
+        len: 0,
+      })),
+      sections: [{ t: 0, name: "Introdução 🎸" }],
+    }),
+  ];
+  const expected = await Promise.all(charts.map(chartId));
+  const cryptoProperty = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+  if (!cryptoProperty) throw new Error("Missing Web Crypto");
+  let actual: Promise<string>[];
+  try {
+    Object.defineProperty(globalThis, "crypto", {
+      configurable: true,
+      value: {},
+    });
+    actual = charts.map(chartId);
+  } finally {
+    Object.defineProperty(globalThis, "crypto", cryptoProperty);
+  }
+  expect(await Promise.all(actual)).toEqual(expected);
+});
+
+test("Moonscraper scans malformed headers once and bounds UTF-8 input", () => {
+  const chart = parseChartFile(
+    `${"[".repeat(32_768)}[ExpertSingle] { 0 = N 1 0 }`,
+  );
+  expect(chart.charts.expert?.notes).toEqual([{ t: 0, lane: 1, len: 0 }]);
+  expect(() => parseChartFile("é".repeat(8 * 1024 * 1024 + 1))).toThrow(
+    "grande demais",
+  );
+});
+
 test("rejects malformed or unbounded timing data", () => {
   expect(() => parseMidiFile(new Uint8Array([0x4d, 0x54, 0x68]))).toThrow(
     "truncado",

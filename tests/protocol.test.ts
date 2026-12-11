@@ -3,6 +3,7 @@ import { normalizeChart } from "@gh/charts";
 import { ENGINE_VERSION, Engine } from "@gh/engine";
 import {
   type ClientMessage,
+  chartSchema,
   decodeClientMessage,
   decodeServerMessage,
   helloHandshakeSchema,
@@ -61,6 +62,48 @@ const hello = {
   engineVersion: ENGINE_VERSION,
   name: "Jogador",
 } as const;
+
+test("overlapping and unsorted star phrases are rejected before scoring", () => {
+  for (const starPhrases of [
+    [
+      { t0: 0, t1: 100 },
+      { t0: 90, t1: 200 },
+    ],
+    [
+      { t0: 100, t1: 200 },
+      { t0: 0, t1: 100 },
+    ],
+  ]) {
+    const invalid = { ...chart, starPhrases };
+    expect(chartSchema.safeParse(invalid).success).toBe(false);
+    expect(() => normalizeChart(invalid)).toThrow("frases de poder");
+  }
+  expect(
+    chartSchema.safeParse({
+      ...chart,
+      starPhrases: [
+        { t0: 0, t1: 100 },
+        { t0: 100, t1: 200 },
+      ],
+    }).success,
+  ).toBe(true);
+});
+
+test("engine assigns each note at most once even when called with overlapping phrases", () => {
+  const engine = new Engine({
+    ...chart,
+    notes: [
+      { t: 0, lane: 0, len: 0 },
+      { t: 100, lane: 1, len: 0 },
+    ],
+    starPhrases: [
+      { t0: 0, t1: 100 },
+      { t0: 0, t1: 200 },
+    ],
+  });
+  expect(engine.notes.map(({ starPhrase }) => starPhrase)).toEqual([0, 1]);
+  expect(engine.phrases.map(({ total }) => total)).toEqual([1, 1]);
+});
 
 test("accepts every client message and rejects it in the server-to-client direction", () => {
   const messages = [
@@ -139,9 +182,19 @@ test("accepts every server message and rejects it in the client-to-server direct
       room,
       startAt: 4000,
       lastAckSeq: 1,
-      ackedInputs: [input],
+      inputCount: 1,
       match,
     },
+    { type: "resumeInputs", ...version, offset: 0, events: [input] },
+    {
+      type: "inputsRejected",
+      ...version,
+      seq: 3,
+      expectedSeq: 2,
+      retryAfterMs: 100,
+      message: "Tente novamente.",
+    },
+    { type: "finishDeferred", ...version, retryAfterMs: 100 },
     { type: "error", ...version, message: "Sala não encontrada." },
     { type: "left", ...version },
   ] satisfies ServerMessage[];
@@ -149,6 +202,49 @@ test("accepts every server message and rejects it in the client-to-server direct
     expect(decodeServerMessage(JSON.stringify(message))).toEqual(message);
     expect(decodeClientMessage(JSON.stringify(message))).toBeNull();
   }
+});
+
+test("fractional power results round-trip and isolate an invalid player entry", () => {
+  const notes = [0, 100, 200, 300].map((t) => ({
+    t,
+    len: 0,
+    lane: 0 as const,
+  }));
+  const engine = new Engine(
+    normalizeChart({
+      notes,
+      starPhrases: notes.map(({ t }) => ({ t0: t, t1: t + 50 })),
+    }),
+  );
+  const t = 384.14285714285717;
+  engine.processUpTo(t, [
+    ...notes.flatMap(({ t }) => [
+      { kind: "down" as const, lane: 0 as const, t },
+      { kind: "up" as const, lane: 0 as const, t: t + 1 },
+    ]),
+    { kind: "power", t },
+  ]);
+  expect(engine.stats.power).toBe(1);
+  const valid = {
+    id: player.id,
+    name: player.name,
+    stats: engine.stats,
+    quit: false,
+  };
+  const invalid = {
+    ...valid,
+    id: "other",
+    stats: { ...engine.stats, power: 2 },
+  };
+  expect(
+    decodeServerMessage(
+      JSON.stringify({
+        ...version,
+        type: "results",
+        players: [valid, invalid],
+      }),
+    ),
+  ).toEqual({ ...version, type: "results", players: [valid] });
 });
 
 test("rejects bad envelopes, inputs, room codes, and client-supplied scores", () => {

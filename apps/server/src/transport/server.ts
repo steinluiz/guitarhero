@@ -1,8 +1,8 @@
 import { ENGINE_VERSION } from "@gh/engine";
 import {
   type ClientMessage,
-  decodeClientMessage,
-  helloHandshakeSchema,
+  decodeClientFrame,
+  INCOMPATIBLE_VERSION_CLOSE_CODE,
   MAX_MESSAGE_BYTES,
   PROTOCOL_VERSION,
   ROOM_CODE_ALPHABET,
@@ -18,6 +18,7 @@ import {
   SEAT_HOLD_MS,
 } from "../rooms/actor.ts";
 import {
+  customChartBytes,
   loadCatalog,
   prepareCustomSong,
   type RoomSong,
@@ -27,7 +28,9 @@ import { serveStatic } from "./static.ts";
 
 interface Connection {
   session: Session | null;
-  pending: Promise<void> | null;
+  pending: boolean;
+  queuedBytes: number;
+  queue: { raw: string; bytes: number }[];
 }
 
 type Socket = ServerWebSocket<Connection>;
@@ -46,6 +49,15 @@ interface RoomEntry {
   room: Room;
   readonly timers: Map<string, Timer>;
   scoring: MatchScoring | null;
+  customBytes: number;
+}
+
+interface ServerLimits {
+  maxSessions: number;
+  maxRooms: number;
+  maxCustomChartBytes: number;
+  maxQueuedMessages: number;
+  maxQueuedBytes: number;
 }
 
 export interface ServerOptions {
@@ -53,6 +65,7 @@ export interface ServerOptions {
   readonly hostname?: string;
   readonly webDist?: URL;
   readonly catalogAssets?: URL;
+  readonly limits?: Partial<ServerLimits>;
 }
 
 // The source file lives one level deeper than the bundled entry point.
@@ -60,6 +73,18 @@ const fromSource = import.meta.url.endsWith("/transport/server.ts");
 const appRoot = new URL(fromSource ? "../../" : "../", import.meta.url);
 const webDistPath = new URL("../web/dist/", appRoot);
 const publicPath = new URL("../web/public/", appRoot);
+const SERVER_BUSY = "O servidor está ocupado. Tente novamente em instantes.";
+const ROOM_LIMIT =
+  "O servidor atingiu o limite de salas. Tente novamente em instantes.";
+const CHART_LIMIT =
+  "O servidor atingiu o limite de charts personalizados. Tente novamente em instantes.";
+const QUEUE_LIMIT =
+  "Há mensagens demais nesta conexão. Tente novamente em instantes.";
+
+function readLimit(key: string, fallback: number): number {
+  const limit = Number(Bun.env[key]);
+  return Number.isSafeInteger(limit) && limit > 0 ? limit : fallback;
+}
 
 function encodeRoomCode(rooms: ReadonlyMap<string, RoomEntry>): string {
   let code: string;
@@ -78,9 +103,9 @@ function send(socket: Socket | null, message: ServerMessage): void {
   if (
     message.type === "resume" &&
     message.match &&
-    new TextEncoder().encode(text).byteLength > MAX_MESSAGE_BYTES
+    Buffer.byteLength(text) > MAX_MESSAGE_BYTES
   ) {
-    // When the custom chart and replay cannot share a frame, deliver match metadata first.
+    // When the chart and resume metadata cannot share a frame, deliver match metadata first.
     const { match, ...resume } = message;
     socket.send(
       JSON.stringify({
@@ -99,6 +124,23 @@ function sendError(socket: Socket, message: string): void {
 }
 
 export async function startServer(options: ServerOptions = {}) {
+  const limits: ServerLimits = {
+    maxSessions: readLimit("GH_MAX_SESSIONS", 256),
+    maxRooms: readLimit("GH_MAX_ROOMS", 64),
+    maxCustomChartBytes: readLimit(
+      "GH_MAX_CUSTOM_CHART_BYTES",
+      64 * 1024 * 1024,
+    ),
+    maxQueuedMessages: readLimit("GH_MAX_SOCKET_QUEUE_MESSAGES", 32),
+    maxQueuedBytes: readLimit(
+      "GH_MAX_SOCKET_QUEUE_BYTES",
+      2 * MAX_MESSAGE_BYTES,
+    ),
+    ...options.limits,
+  };
+  const maxRooms = Math.min(limits.maxRooms, ROOM_CODE_ALPHABET.length ** 4);
+  // Keep room for resumed connections when the session budget is full.
+  const maxSockets = limits.maxSessions * 2 + 8;
   const webDist = options.webDist ?? webDistPath;
   const catalog = await loadCatalog(
     options.catalogAssets ?? (fromSource ? publicPath : webDist),
@@ -107,6 +149,13 @@ export async function startServer(options: ServerOptions = {}) {
   const sessions = new Map<string, Session>();
   const tokens = new Map<string, Session>();
   let nextId = 1;
+  let retainedCustomBytes = 0;
+  let pendingCustomBytes = 0;
+
+  function setCustomBytes(entry: RoomEntry, bytes: number): void {
+    retainedCustomBytes += bytes - entry.customBytes;
+    entry.customBytes = bytes;
+  }
 
   function forget(session: Session): void {
     if (session.expiry !== null) clearTimeout(session.expiry);
@@ -133,6 +182,7 @@ export async function startServer(options: ServerOptions = {}) {
     if (room === null) {
       for (const timer of entry.timers.values()) clearTimeout(timer);
       rooms.delete(entry.room.code);
+      setCustomBytes(entry, 0);
     }
   }
 
@@ -192,6 +242,18 @@ export async function startServer(options: ServerOptions = {}) {
           });
         break;
       }
+      case "projectScores":
+        publish(entry, {
+          type: "scores",
+          protocolVersion: PROTOCOL_VERSION,
+          players: effect.players.map(({ through, ...player }) => {
+            const projection = player.finished
+              ? undefined
+              : entry.scoring?.project(player.id, through);
+            return { ...player, ...projection };
+          }),
+        });
+        break;
     }
   }
 
@@ -206,6 +268,11 @@ export async function startServer(options: ServerOptions = {}) {
     const current = socket.data.session;
     const previous =
       current ?? (message.token ? tokens.get(message.token) : undefined);
+    if (!previous && sessions.size >= limits.maxSessions) {
+      sendError(socket, SERVER_BUSY);
+      socket.close(1013, SERVER_BUSY);
+      return;
+    }
     const id = previous?.id ?? String(nextId++);
     const name = message.name.replace(/\s+/g, " ").trim() || `Jogador ${id}`;
     const session = previous ?? {
@@ -242,7 +309,8 @@ export async function startServer(options: ServerOptions = {}) {
         id,
         name,
       });
-    }
+    } else if (previous && !current)
+      send(socket, { type: "left", protocolVersion: PROTOCOL_VERSION });
   }
 
   function receive(
@@ -253,7 +321,7 @@ export async function startServer(options: ServerOptions = {}) {
     if (message.type === "hello") {
       if (message.engineVersion !== ENGINE_VERSION) {
         sendError(socket, reloadPage);
-        socket.close(1002);
+        socket.close(INCOMPATIBLE_VERSION_CLOSE_CODE, reloadPage);
       } else {
         welcome(socket, message);
       }
@@ -277,6 +345,8 @@ export async function startServer(options: ServerOptions = {}) {
     const room = session.room;
     switch (message.type) {
       case "create": {
+        if (rooms.size >= maxRooms && room?.room.players.length !== 1)
+          return sendError(socket, ROOM_LIMIT);
         leave(session);
         const code = encodeRoomCode(rooms);
         const created = RoomActor.create(code, id, name);
@@ -284,6 +354,7 @@ export async function startServer(options: ServerOptions = {}) {
           room: created,
           timers: new Map(),
           scoring: null,
+          customBytes: 0,
         };
         rooms.set(code, entry);
         session.room = entry;
@@ -318,28 +389,110 @@ export async function startServer(options: ServerOptions = {}) {
           room.room.state === "playing"
         )
           return;
-        const select = (song: RoomSong | undefined) => {
+        const select = (song: RoomSong | undefined, bytes: number) => {
           if (
             socket.readyState !== 1 ||
             session.socket !== socket ||
-            session.room !== room
+            session.room !== room ||
+            room.room.hostId !== id ||
+            (room.room.state !== "lobby" && room.room.state !== "results")
           )
             return;
           if (!song) sendError(socket, missingChart);
-          else
+          else {
             dispatch(room, {
               type: "command",
               id,
               message: { type: "setSong", song },
             });
+            setCustomBytes(room, bytes);
+          }
         };
-        if ("catalogId" in message) select(catalog.get(message.catalogId));
-        else return prepareCustomSong(message.chart).then(select);
+        if ("catalogId" in message) select(catalog.get(message.catalogId), 0);
+        else {
+          const bytes = customChartBytes(message.chart);
+          if (bytes === null) return sendError(socket, missingChart);
+          const reservation = Math.max(0, bytes - room.customBytes);
+          if (
+            retainedCustomBytes + pendingCustomBytes + reservation >
+            limits.maxCustomChartBytes
+          )
+            return sendError(socket, CHART_LIMIT);
+          pendingCustomBytes += reservation;
+          return prepareCustomSong(message.chart)
+            .then((song) => select(song, bytes))
+            .finally(() => {
+              pendingCustomBytes -= reservation;
+            });
+        }
         break;
       }
       default:
         if (room) dispatch(room, { type: "command", id, message });
+        else if (message.type === "inputs")
+          rejectUnseatedInputs(socket, message.seq);
     }
+  }
+
+  function rejectUnseatedInputs(socket: Socket, seq: number): void {
+    send(socket, {
+      type: "inputsRejected",
+      protocolVersion: PROTOCOL_VERSION,
+      seq,
+      expectedSeq: 0,
+      retryAfterMs: null,
+      message: "Você não está em uma partida.",
+    });
+  }
+
+  function receiveFrame(socket: Socket, raw: string): void | Promise<void> {
+    const frame = decodeClientFrame(raw);
+    if (!frame) return;
+    if (frame.kind === "message") return receive(socket, frame.message);
+    if (frame.kind === "invalidInputs") {
+      const session = socket.data.session;
+      if (session?.room && session.socket === socket)
+        dispatch(session.room, {
+          type: "invalidInputs",
+          id: session.id,
+          seq: frame.seq,
+        });
+      else rejectUnseatedInputs(socket, frame.seq);
+      return;
+    }
+    // Older clients also validate the version of the error envelope.
+    socket.send(
+      JSON.stringify({
+        type: "error",
+        protocolVersion: frame.version,
+        message: reloadPage,
+      }),
+    );
+    socket.close(INCOMPATIBLE_VERSION_CLOSE_CODE, reloadPage);
+  }
+
+  function drain(socket: Socket): void {
+    const data = socket.data;
+    if (data.pending) return;
+    while (socket.readyState === 1 && data.queue.length) {
+      const work = data.queue.shift();
+      if (!work) break;
+      const pending = receiveFrame(socket, work.raw);
+      if (pending) {
+        data.pending = true;
+        if (!socket.isPaused) socket.pause();
+        void pending
+          .catch(() => sendError(socket, missingChart))
+          .finally(() => {
+            data.pending = false;
+            data.queuedBytes -= work.bytes;
+            drain(socket);
+          });
+        return;
+      }
+      data.queuedBytes -= work.bytes;
+    }
+    if (socket.isPaused) socket.resume();
   }
 
   const server = Bun.serve<Connection>({
@@ -349,7 +502,13 @@ export async function startServer(options: ServerOptions = {}) {
       const { pathname } = new URL(request.url);
       if (pathname === "/healthz") return new Response("ok");
       if (pathname === "/ws") {
-        if (server.upgrade(request, { data: { session: null, pending: null } }))
+        if (server.pendingWebSockets >= maxSockets)
+          return new Response(SERVER_BUSY, { status: 503 });
+        if (
+          server.upgrade(request, {
+            data: { session: null, pending: false, queuedBytes: 0, queue: [] },
+          })
+        )
           return;
         return new Response(null, { status: 426 });
       }
@@ -357,44 +516,31 @@ export async function startServer(options: ServerOptions = {}) {
     },
     websocket: {
       maxPayloadLength: MAX_MESSAGE_BYTES,
-      backpressureLimit: 2 * MAX_MESSAGE_BYTES,
+      // One legal resume can send a full custom chart plus several replay chunks.
+      backpressureLimit: 3 * MAX_MESSAGE_BYTES,
       closeOnBackpressureLimit: true,
       sendPings: true,
       message(socket, raw) {
-        if (typeof raw !== "string") return;
-        const message = decodeClientMessage(raw);
-        if (!message) {
-          // A valid hello from a different protocol version needs a reload response.
-          if (raw.length <= 2048) {
-            try {
-              const parsed = helloHandshakeSchema.safeParse(JSON.parse(raw));
-              if (
-                parsed.success &&
-                parsed.data.protocolVersion !== PROTOCOL_VERSION
-              ) {
-                sendError(socket, reloadPage);
-                socket.close(1002);
-              }
-            } catch {
-              // Malformed messages are ignored.
-            }
-          }
+        if (typeof raw !== "string" || socket.readyState !== 1) return;
+        const { data } = socket;
+        const bytes = Buffer.byteLength(raw);
+        if (
+          data.queue.length + Number(data.pending) >=
+            limits.maxQueuedMessages ||
+          data.queuedBytes + bytes > limits.maxQueuedBytes
+        ) {
+          sendError(socket, QUEUE_LIMIT);
+          socket.close(1013, QUEUE_LIMIT);
           return;
         }
-        const { data } = socket;
-        const pending = data.pending
-          ? data.pending.then(() => receive(socket, message))
-          : receive(socket, message);
-        if (pending) {
-          const task: Promise<void> = pending
-            .catch(() => sendError(socket, missingChart))
-            .finally(() => {
-              if (data.pending === task) data.pending = null;
-            });
-          data.pending = task;
-        }
+        data.queue.push({ raw, bytes });
+        data.queuedBytes += bytes;
+        drain(socket);
       },
       close(socket) {
+        const { data } = socket;
+        for (const { bytes } of data.queue) data.queuedBytes -= bytes;
+        data.queue.length = 0;
         const session = socket.data.session;
         if (!session || session.socket !== socket) return;
         session.socket = null;

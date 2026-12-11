@@ -1,4 +1,4 @@
-import { type InputsMessage, inputsSchema } from "@gh/protocol";
+import { type InputsMessage, inputsSchema, songTimeSchema } from "@gh/protocol";
 import type { StoragePort } from "./index.ts";
 
 const KEY = "gh:v1:pending-match";
@@ -8,6 +8,7 @@ interface PendingMatch {
   startAt: number;
   batches: InputsMessage[];
   quit: boolean | null;
+  quitAt?: number;
 }
 
 /** One tab's unacknowledged suffix. Only written on navigation, never in the render loop. */
@@ -39,7 +40,9 @@ export function takePendingMatch(
       saved.startAt !== startAt ||
       startAt === null ||
       !Array.isArray(saved.batches) ||
-      !(saved.quit === null || typeof saved.quit === "boolean")
+      !(saved.quit === null || typeof saved.quit === "boolean") ||
+      (saved.quitAt !== undefined &&
+        !songTimeSchema.safeParse(saved.quitAt).success)
     )
       return null;
     const batches: InputsMessage[] = [];
@@ -48,7 +51,14 @@ export function takePendingMatch(
       if (!parsed.success) return null;
       batches.push(parsed.data);
     }
-    return { token: saved.token, room, startAt, batches, quit: saved.quit };
+    return {
+      token: saved.token,
+      room,
+      startAt,
+      batches,
+      quit: saved.quit,
+      ...(saved.quitAt !== undefined ? { quitAt: saved.quitAt } : {}),
+    };
   } catch {
     return null;
   }

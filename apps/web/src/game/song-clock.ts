@@ -3,6 +3,7 @@ import type { AudioSample } from "../audio/source.ts";
 
 export const CLOCK_HALF_LIFE_MS = 50;
 export const CLOCK_SNAP_THRESHOLD_MS = 33.33;
+export const MAX_SAMPLE_EXTRAPOLATION_MS = 500;
 
 export interface SongClockOptions {
   readonly halfLifeMs?: number;
@@ -74,7 +75,9 @@ export class SongClock {
     const expected = this.map(perf);
     const error = sourceTime - expected;
     const snap =
-      this.previousSource === null || Math.abs(error) > this.snapThresholdMs;
+      this.previousSource === null ||
+      this.stalled(perf) ||
+      Math.abs(error) > this.snapThresholdMs;
     const gain = snap
       ? 1
       : 1 - 2 ** (-(perf - this.previousSamplePerf) / this.halfLifeMs);
@@ -88,10 +91,22 @@ export class SongClock {
 
   /** Map perf time to source position, before any user offsets. */
   map(perf: number): number {
-    const position = this.anchorSource + (perf - this.anchorPerf) * this.rate;
+    const through =
+      this.previousSource === null
+        ? perf
+        : Math.min(perf, this.previousSamplePerf + MAX_SAMPLE_EXTRAPOLATION_MS);
+    const position =
+      this.anchorSource + (through - this.anchorPerf) * this.rate;
     return this.countInDuration === null
       ? position
       : Math.max(-this.countInDuration, Math.min(0, position));
+  }
+
+  stalled(perf: number): boolean {
+    return (
+      this.previousSource !== null &&
+      perf - this.previousSamplePerf >= MAX_SAMPLE_EXTRAPOLATION_MS
+    );
   }
 
   songTime(perf: number): number {

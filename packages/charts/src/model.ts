@@ -1,4 +1,5 @@
 import type { Chart, Difficulty, Lane, Note } from "@gh/engine";
+import { sha256 } from "./sha256.ts";
 
 export const DIFFICULTIES = [
   { id: "easy", label: "Fácil", chartSection: "EasySingle" },
@@ -21,7 +22,7 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Copy into the canonical chart shape and sort by song time. */
+/** Copy into the canonical chart shape and sort events by song time. */
 export function normalizeChart(chart: ChartInput): Chart {
   const notes = chart.notes
     .filter(
@@ -42,8 +43,15 @@ export function normalizeChart(chart: ChartInput): Chart {
     .filter(
       ({ t0, t1 }) => Number.isFinite(t0) && Number.isFinite(t1) && t0 <= t1,
     )
-    .map(({ t0, t1 }) => ({ t0, t1 }))
-    .sort((a, b) => a.t0 - b.t0);
+    .map(({ t0, t1 }) => ({ t0, t1 }));
+  let phraseEnd = -Infinity;
+  for (const { t0, t1 } of starPhrases) {
+    if (t0 < phraseEnd)
+      throw new RangeError(
+        "As frases de poder devem estar em ordem e não podem se sobrepor.",
+      );
+    phraseEnd = t1;
+  }
   const tempoMap = (chart.tempoMap ?? [])
     .filter(
       ({ t, bpm }) => Number.isFinite(t) && Number.isFinite(bpm) && bpm > 0,
@@ -88,12 +96,12 @@ export function normalizeLegacyNotes(notes: readonly unknown[]): Note[] {
 
 /** Lowercase hex SHA-256 of the UTF-8 canonical chart JSON. */
 export async function chartId(chart: ChartInput): Promise<string> {
-  const json = JSON.stringify(normalizeChart(chart));
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(json),
+  const bytes = new TextEncoder().encode(JSON.stringify(normalizeChart(chart)));
+  const subtle = globalThis.crypto?.subtle;
+  const digest = subtle
+    ? new Uint8Array(await subtle.digest("SHA-256", bytes))
+    : sha256(bytes);
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join(
+    "",
   );
-  return Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
 }
