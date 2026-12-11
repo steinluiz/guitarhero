@@ -4,6 +4,8 @@ Status: research for a one-time, final stack decision. Date: 2026-12-11.
 Scope: the browser rhythm game in this repo (`src/`, `server/`, `vite.config.js`, `index.html`).
 Bracketed numbers like [12] point to the **Sources** list at the end. Items marked **M1–M3** are measurements made for this document (method described in Sources). Items marked **(unverified)** could not be traced to an owning primary source.
 
+The paths and tool choices in the original research describe the pre-migration game and options considered at the time. See [the implemented architecture](../architecture.md) for the current layout and the Bun amendment below for the final stack decision.
+
 ---
 
 ## TL;DR

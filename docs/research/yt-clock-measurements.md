@@ -61,18 +61,15 @@ ytClock.playMuted()
 
 After the configured duration, inspect `ytClock.result.summary`. Call `ytClock.download()` to save the complete JSON, or `ytClock.stop()` to finish early. Only `start()` arms callbacks and listeners. Without the `dev` query parameter the app does not import the harness.
 
-For automated runs, start the Phase 0 Vite server on port 5187. Run the driver from a separate shell.
+For automated runs, serve the game on port 5187 with `bun run dev --host 127.0.0.1 --port 5187` from the web workspace, or use the Phase 0 checkout to reproduce the original run. Run the driver from a separate shell at the current repository root.
 
 ```sh
+bun install --frozen-lockfile
+bun --bun playwright install chromium firefox webkit
 bench_dir=$(mktemp -d)
-npm install --prefix "$bench_dir" playwright@1.66.0
-export PLAYWRIGHT_BROWSERS_PATH="$bench_dir/browsers"
-"$bench_dir/node_modules/.bin/playwright" install chromium firefox webkit
-cp docs/research/scripts/yt-baseline.mjs "$bench_dir/"
-mkdir "$bench_dir/results"
-~/.bun/bin/bun "$bench_dir/yt-baseline.mjs" http://127.0.0.1:5187 "$bench_dir/results" chromium headless
-xvfb-run -a ~/.bun/bin/bun "$bench_dir/yt-baseline.mjs" http://127.0.0.1:5187 "$bench_dir/results" firefox headed scar-tissue
-~/.bun/bin/bun "$bench_dir/yt-baseline.mjs" http://127.0.0.1:5187 "$bench_dir/results" firefox rfp
+bun docs/research/scripts/yt-baseline.mjs http://127.0.0.1:5187 "$bench_dir" chromium headless
+xvfb-run -a bun docs/research/scripts/yt-baseline.mjs http://127.0.0.1:5187 "$bench_dir" firefox headed scar-tissue
+bun docs/research/scripts/yt-baseline.mjs http://127.0.0.1:5187 "$bench_dir" firefox rfp
 ```
 
 The automated JSON files compact samples in acquisition order. Cumulatively sum `wallDeltaUs` and divide by 1,000 to recover the wall timestamps in ms (rounded to the nearest µs). Indices in `rafIndices` identify rAF polls, and the rest are interval polls. Each `valueChanges` row supplies `[firstIndex, sourceSeconds, state, rate]` through the next change. Player events, command indices, raw key timestamps and the original summaries are preserved. [Playwright driver](scripts/yt-baseline.mjs)

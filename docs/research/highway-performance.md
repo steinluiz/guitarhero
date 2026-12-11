@@ -38,17 +38,20 @@ MSAA had lower mean submission times in this short run. It increased the mean sy
 
 ### Reproduce the CPU and allocation runs
 
-From the repository root, install the locked dependencies and Playwright Chromium, then serve the legacy root Vite entry. Both benchmark targets load from this origin. The driver writes call times, allocation stacks, GC slices and browser metadata into the supplied directory.
+Serve revision `e03b57f` in a separate checkout. Both benchmark targets load from this origin because that revision includes both the legacy game and Pixi renderer. The driver writes call times, allocation stacks, GC slices and browser metadata into the supplied directory.
+
+```sh
+git worktree add --detach /tmp/guitarhero-highway e03b57f
+cd /tmp/guitarhero-highway
+bun install --frozen-lockfile
+bun --bun vite --host 127.0.0.1 --port 5329 --strictPort
+```
+
+In another terminal, use the current checkout to run the full songs and the short antialias comparison sequentially.
 
 ```sh
 bun install --frozen-lockfile
 bun --bun playwright install chromium
-bun --bun vite --host 127.0.0.1 --port 5329 --strictPort
-```
-
-In another terminal run the full songs and the short antialias comparison sequentially.
-
-```sh
 bun docs/research/scripts/highway-cpu.mjs http://127.0.0.1:5329 /tmp/highway-cpu
 bun docs/research/scripts/highway-cpu.mjs http://127.0.0.1:5329 /tmp/highway-cpu aa
 ```
@@ -134,9 +137,8 @@ Capture the legacy and Pixi canvases at DPR 1 with the same chart, time, dimensi
 
 The track and lane strokes now use Canvas edge coverage baked at the backing resolution. The HUD uses the legacy Inter, system-ui, sans-serif stack with weights 500–800, including weight 700 for the local scoreboard name and 500 for peers. Numeric sprites share glyphs baked at 2× resolution. Both pages request the same Inter faces before capture, with the system font as fallback. Particle trajectories, ring decay and the panel glow still differ between implementations.
 
-Run the legacy Vite entry on a separate port, then capture the images.
+Serve the legacy checkout described above on port 5329 and the highway demo on port 5328. Then run the capture script from the current checkout.
 
 ```sh
-bun --bun vite --host 127.0.0.1 --port 5329 --strictPort
 bun docs/research/scripts/highway-screenshots.mjs http://127.0.0.1:5329 http://127.0.0.1:5328 docs/research/highway-screenshots
 ```

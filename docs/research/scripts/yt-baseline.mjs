@@ -1,4 +1,4 @@
-// Run from a temporary Playwright install. See ../yt-clock-measurements.md.
+// Run from the repository root. See ../yt-clock-measurements.md.
 import { chromium, firefox, webkit } from 'playwright';
 import { writeFile } from 'node:fs/promises';
 

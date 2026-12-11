@@ -1,5 +1,8 @@
 # Migration prompt
 
+Historical plan for the migration. See [the final architecture](architecture.md)
+and [development setup](../README.md) for the current layout and commands.
+
 Paste everything below the line into a fresh agent session.
 
 ---
