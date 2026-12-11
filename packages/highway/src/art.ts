@@ -1,4 +1,5 @@
-import { Rectangle, Texture } from "pixi.js";
+import { CanvasSource, Rectangle, Texture } from "pixi.js";
+import { HUD_FONT } from "./counter.ts";
 import { COLORS, POWER } from "./layout.ts";
 import { HighwayUnsupportedError } from "./renderer.ts";
 
@@ -99,6 +100,12 @@ export function makeArt() {
         const held = (state & 1) !== 0;
         const flash = (state & 2) !== 0;
         const press = held ? 3.84 : 0;
+        const chrome = ctx.createLinearGradient(0, -33.6, 0, 38.4);
+        chrome.addColorStop(0, "#fafafa");
+        chrome.addColorStop(0.45, "#71717a");
+        chrome.addColorStop(0.55, "#3f3f46");
+        chrome.addColorStop(1, "#d4d4d8");
+        ellipse(4.8, 54.72, 31.68, chrome);
         ellipse(6.72, 48, 26.4, shade(color, -0.55));
         ellipse(press, 48, 26.4, css(color));
         const gradient = ctx.createRadialGradient(0, press, 0, 0, press, 34.56);
@@ -113,7 +120,7 @@ export function makeArt() {
         ellipse(press, 34.56, 19.2, gradient);
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.font = "700 20px Inter, system-ui, sans-serif";
+        ctx.font = `700 20px ${HUD_FONT}`;
         ctx.fillStyle =
           held || flash ? "rgba(10,10,18,.8)" : "rgba(255,255,255,.55)";
         ctx.fillText("ASJKL".charAt(lane), 0, press + 1);
@@ -135,7 +142,7 @@ export function makeArt() {
     ctx.strokeStyle = "#fff";
     ctx.stroke();
   });
-  const bursts = [...COLORS, POWER].map((color) =>
+  const bursts = [0xf97316, POWER].map((color) =>
     paint(() => {
       const grad = ctx.createLinearGradient(0, 79, 0, -79);
       grad.addColorStop(0, `${css(color)}bf`);
@@ -151,6 +158,80 @@ export function makeArt() {
       ctx.fill();
     }),
   );
+  const flames = [
+    0xfde047,
+    0xfb923c,
+    0xf97316,
+    0xef4444,
+    0xecfeff,
+    0xa5f3fc,
+    POWER,
+    0x3b82f6,
+  ].map((color) =>
+    paint(() => {
+      const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, 77);
+      grad.addColorStop(0, "rgba(255,247,237,.5)");
+      grad.addColorStop(0.35, `${css(color)}99`);
+      grad.addColorStop(1, `${css(color)}00`);
+      ellipse(0, 53.9, 77, grad);
+    }),
+  );
+  // HUD artwork uses its natural aspect ratio instead of square atlas cells.
+  const surfaces: Texture[] = [];
+  function surface(w: number, h: number, draw: (ctx: Brush) => void) {
+    const canvas = document.createElement("canvas");
+    canvas.width = w * 2;
+    canvas.height = h * 2;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new HighwayUnsupportedError();
+    ctx.scale(2, 2);
+    draw(ctx);
+    const texture = new Texture({
+      source: new CanvasSource({ resource: canvas, resolution: 2 }),
+    });
+    surfaces.push(texture);
+    return texture;
+  }
+  function panel(w: number) {
+    return surface(w + 2, 202, (ctx) => {
+      const grad = ctx.createLinearGradient(0, 1, 0, 201);
+      grad.addColorStop(0, "rgba(30,28,30,.92)");
+      grad.addColorStop(1, "rgba(10,9,10,.92)");
+      ctx.beginPath();
+      ctx.roundRect(1, 1, w, 200, 6);
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#52525b";
+      ctx.stroke();
+    });
+  }
+  const scorePanel = panel(190);
+  const powerPanel = panel(150);
+  const progress = surface(256, 3, (ctx) => {
+    const grad = ctx.createLinearGradient(0, 0, 256, 0);
+    grad.addColorStop(0, "#b91c1c");
+    grad.addColorStop(1, "#fbbf24");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 3);
+  });
+  const countdown = ["Rock!", "1", "2", "3"].map((text) =>
+    surface(text === "Rock!" ? 480 : 200, 240, (ctx) => {
+      const x = ctx.canvas.width / 4,
+        y = 120;
+      const grad = ctx.createLinearGradient(0, y - 70, 0, y + 70);
+      grad.addColorStop(0, "#fef08a");
+      grad.addColorStop(0.5, "#f97316");
+      grad.addColorStop(1, "#b91c1c");
+      ctx.font = '400 140px "Metal Mania", Oswald, serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.shadowColor = "#f97316";
+      ctx.shadowBlur = 80;
+      ctx.fillStyle = grad;
+      ctx.fillText(text, x, y);
+    }),
+  );
   return {
     gems,
     stars,
@@ -159,9 +240,15 @@ export function makeArt() {
     dot,
     ring,
     bursts,
+    flames,
+    scorePanel,
+    powerPanel,
+    progress,
+    countdown,
     destroy() {
       for (const texture of frames) texture.destroy();
       atlas.destroy(true);
+      for (const texture of surfaces) texture.destroy(true);
     },
   };
 }

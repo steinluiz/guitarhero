@@ -52,7 +52,7 @@ export interface HighwayFrame {
   /** 0..1 song progress for the top bar. */
   readonly progress: number;
 
-  /** Countdown: ms remaining (>0) or <=0 for "Vai!". Only read when phase === "countdown". */
+  /** Countdown: ms remaining (>0) or <=0 on the "Rock!" downbeat. */
   readonly countdownRemainingMs: number;
   /** ms since loading started; used for the "Travou? Clique na pista" hint after 6 s. */
   readonly loadingElapsedMs: number;

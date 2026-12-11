@@ -13,12 +13,13 @@ export const createHighway = async ({
   maxDpr = 2,
 }: HighwayOptions): Promise<Highway & { canvas: HTMLCanvasElement }> => {
   const resolution = () => Math.min(window.devicePixelRatio || 1, 2, maxDpr);
-  // Use any Inter faces declared by the host before baking glyphs into atlases.
-  await Promise.all(
-    [500, 600, 700, 800].map((weight) =>
-      document.fonts.load(`${weight} 16px Inter`).catch(() => []),
+  // The host declares the self-hosted faces. Resolve them before rasterizing.
+  await Promise.allSettled([
+    ...[400, 500, 600, 700].map((weight) =>
+      document.fonts.load(`${weight} 16px Oswald`),
     ),
-  );
+    document.fonts.load('400 140px "Metal Mania"'),
+  ]);
   const { renderer, canvas } = await selectRenderer(template, resolution());
   const art = makeArt(),
     g = new Projection(),

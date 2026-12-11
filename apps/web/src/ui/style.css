@@ -7,6 +7,24 @@
     format("woff2");
 }
 
+@font-face {
+  font-family: Oswald;
+  font-style: normal;
+  font-weight: 200 700;
+  font-display: swap;
+  src: url("@fontsource-variable/oswald/files/oswald-latin-wght-normal.woff2")
+    format("woff2");
+}
+
+@font-face {
+  font-family: "Metal Mania";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("@fontsource/metal-mania/files/metal-mania-latin-400-normal.woff2")
+    format("woff2");
+}
+
 /* Tema: palco de rock. Preto, metal escovado, fogo e luz de palco. */
 :root {
   --bg: #070606;
@@ -181,7 +199,10 @@ body::after {
 
 .video {
   aspect-ratio: 16 / 9;
-  min-height: 200px;
+  /* The embedded player needs 200px of content inside the chrome border. */
+  min-height: 202px;
+  min-width: 202px;
+  flex-shrink: 0;
   border-radius: 4px;
   overflow: hidden;
   background: #000;
@@ -456,10 +477,6 @@ input[type="range"] {
   flex-wrap: wrap;
 }
 
-.segmented button {
-  flex: 1 1 0;
-}
-
 /* --- Botões ----------------------------------------------------------------- */
 button,
 .button {
@@ -484,20 +501,13 @@ button,
   white-space: nowrap;
 }
 
+.segmented button {
+  flex: 1 1 0;
+}
+
 .button {
   display: inline-flex;
   align-items: center;
-}
-
-button:hover:not(:disabled),
-.button:hover {
-  background: linear-gradient(180deg, #3a383d, #201f22);
-  border-color: #a1a1aa;
-}
-
-button:active:not(:disabled),
-.button:active {
-  transform: translateY(1px);
 }
 
 button:disabled {
@@ -529,12 +539,6 @@ button.primary {
     inset 0 1px 0 rgba(255, 255, 255, 0.5),
     0 2px 0 #450a0a,
     0 0 18px rgba(249, 115, 22, 0.45);
-}
-
-button.primary:hover:not(:disabled) {
-  filter: brightness(1.12) saturate(1.1);
-  background: var(--fire);
-  border-color: #fff7ed;
 }
 
 #play {
@@ -618,7 +622,7 @@ button.primary:hover:not(:disabled) {
   .layout[data-playing="true"] {
     grid-template-rows: auto minmax(
         200px,
-        calc(100dvh - max(200px, (100vw - 32px) * 9 / 16) - 48px)
+        calc(100dvh - max(202px, (100vw - 32px) * 9 / 16) - 48px)
       );
   }
   .layout[data-playing="true"] .side {
@@ -686,22 +690,6 @@ button.primary:hover:not(:disabled) {
   box-shadow: none;
   text-transform: none;
   letter-spacing: 0.02em;
-}
-
-.songlist button:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: transparent;
-}
-
-.songlist button.active {
-  border-color: transparent;
-  border-left: 3px solid var(--accent);
-  background: linear-gradient(
-    90deg,
-    rgba(249, 115, 22, 0.3),
-    rgba(127, 29, 29, 0.05)
-  );
-  box-shadow: none;
 }
 
 .songlist img,
@@ -785,11 +773,6 @@ button.primary:hover:not(:disabled) {
   background: transparent;
   box-shadow: none;
   padding: 8px 20px;
-}
-
-.tabs button.active {
-  background: var(--fire);
-  text-shadow: 0 1px 0 #7f1d1d;
 }
 
 .span {
@@ -1037,54 +1020,6 @@ button.ghost {
   }
 }
 
-button:hover:not(:disabled),
-.button:hover {
-  background: rgba(255, 255, 255, 0.12);
-}
-
-/* Dificuldade escolhida pelo dono: os outros veem a escolha, mas não mudam. */
-#mpDiffs button:disabled {
-  cursor: default;
-  opacity: 0.45;
-}
-
-#mpDiffs button:disabled.active {
-  opacity: 1;
-}
-
-/* --- Volume --- */
-.card.volume {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 18px;
-}
-
-.card.volume input {
-  flex: 1;
-}
-
-.card.volume b {
-  width: 40px;
-  text-align: right;
-  font: 600 14px var(--font-ui);
-  color: var(--gold);
-  font-variant-numeric: tabular-nums;
-}
-
-button.icon {
-  padding: 4px 6px;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  font-size: 18px;
-  line-height: 1;
-}
-
-button.icon:hover:not(:disabled) {
-  background: transparent;
-}
-
 /* Aviso de aceleração de hardware desligada */
 .gpu-warning {
   position: fixed;
@@ -1121,10 +1056,88 @@ button.icon:hover:not(:disabled) {
   line-height: 1;
 }
 
-.video {
-  min-width: 200px;
-  flex-shrink: 0;
+/* --- Volume --- */
+.card.volume {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 18px;
 }
+
+.card.volume input {
+  flex: 1;
+}
+
+.card.volume b {
+  width: 40px;
+  text-align: right;
+  font: 600 14px var(--font-ui);
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+button.icon {
+  padding: 4px 6px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 18px;
+  line-height: 1;
+}
+
+/* Estados dos botões, após os estilos dos componentes. */
+button:active:not(:disabled),
+.button:active {
+  transform: translateY(1px);
+}
+
+.songlist button.active {
+  border-color: transparent;
+  border-left: 3px solid var(--accent);
+  background: linear-gradient(
+    90deg,
+    rgba(249, 115, 22, 0.3),
+    rgba(127, 29, 29, 0.05)
+  );
+  box-shadow: none;
+}
+
+.tabs button.active {
+  background: var(--fire);
+  text-shadow: 0 1px 0 #7f1d1d;
+}
+
+button:hover:not(:disabled),
+.button:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: #a1a1aa;
+}
+
+button.primary:hover:not(:disabled) {
+  filter: brightness(1.12) saturate(1.1);
+  background: var(--fire);
+  border-color: #fff7ed;
+}
+
+.songlist button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: transparent;
+}
+
+button.icon:hover:not(:disabled) {
+  background: transparent;
+}
+
+/* Dificuldade escolhida pelo dono: os outros veem a escolha, mas não mudam. */
+#mpDiffs button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+#mpDiffs button:disabled.active {
+  opacity: 1;
+}
+
 .calibration-line {
   position: relative;
   height: 48px;
