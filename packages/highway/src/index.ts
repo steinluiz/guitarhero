@@ -23,18 +23,14 @@ export const createHighway = async ({
   const { renderer, canvas } = await selectRenderer(template, resolution());
   const art = makeArt(),
     g = new Projection(),
-    stage = new Container();
-  const track = stage.addChild(new Track());
+    stage = new Container(),
+    neck = stage.addChild(new Container());
+  const track = neck.addChild(new Track());
   const effects = new Effects(art, g),
     notes = new Notes(g, art, renderer.type === RendererType.CANVAS),
     hud = new Hud(art);
-  stage.addChild(
-    notes.beatsLayer,
-    effects.buttons,
-    notes.layer,
-    effects.layer,
-    hud.layer,
-  );
+  neck.addChild(notes.beatsLayer, effects.buttons, notes.layer, effects.layer);
+  stage.addChild(hud.layer);
   const renderOptions = { container: stage };
   let width = 0,
     height = 0,
@@ -80,6 +76,7 @@ export const createHighway = async ({
       track.setPower(!idle && f.stats.powerActive);
       if (!idle) notes.draw(f, effects);
       effects.draw(f, idle);
+      neck.x = effects.shake(f.nowMs, idle);
       if (!idle)
         hud.draw(f, Math.max(0, 1 - (f.nowMs - effects.powerAt) * 0.0015));
       renderer.render(renderOptions);

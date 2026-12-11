@@ -1,7 +1,12 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { type AudioSource, YouTubeSource } from "../audio/index.ts";
+import {
+  type AudioSource,
+  MissSounds,
+  YouTubeSource,
+} from "../audio/index.ts";
 import { GameSession } from "../game/index.ts";
 import { ui } from "../i18n/pt-BR.ts";
+import { getSettings } from "./library.ts";
 
 export interface Runtime {
   game: GameSession;
@@ -26,6 +31,7 @@ export function Stage({
     let disposed = false;
     let runtime: Runtime | undefined;
     let removeHarness: (() => void) | undefined;
+    let missSounds: MissSounds | undefined;
     async function initialize(host: HTMLDivElement) {
       const { createHighway, HighwayUnsupportedError } = await import(
         "@gh/highway"
@@ -61,7 +67,20 @@ export function Stage({
           highway.destroy();
           return;
         }
-        runtime = { audio, game: new GameSession({ audio, highway, canvas }) };
+        const sounds = new MissSounds(() => {
+          const { volume, muted } = getSettings();
+          return muted ? 0 : volume;
+        });
+        missSounds = sounds;
+        runtime = {
+          audio,
+          game: new GameSession({
+            audio,
+            highway,
+            canvas,
+            onOverstrum: () => sounds.play(),
+          }),
+        };
         onReady(runtime);
         if (
           new URLSearchParams(location.search).has("dev") &&
@@ -90,6 +109,7 @@ export function Stage({
       disposed = true;
       removeHarness?.();
       runtime?.game.destroy();
+      missSounds?.destroy();
       host.replaceChildren();
     };
   }, [onReady, onError]);
