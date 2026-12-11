@@ -204,34 +204,41 @@ export class Effects {
       const l = itemAt(this.lanes, i),
         x = g.x(1, laneX(i));
       const held = !idle && !!f.heldLanes[i];
-      const flash = idle
-        ? 0
-        : Math.max(
-            0,
-            1 - (now - l.hitAt) * 0.004,
-            0.6 - (now - l.pressAt) * 0.004,
-          );
+      const hitAge = Math.max(0, now - l.hitAt);
+      const pressAge = Math.max(0, now - l.pressAt);
+      const hitFlash = idle ? 0 : Math.max(0, 1 - hitAge / 180);
+      const pressFlash = idle ? 0 : Math.max(0, 0.45 - pressAge / 220);
+      const flash = Math.max(hitFlash, pressFlash);
+      const hitKick = idle ? 0 : Math.max(0, 1 - hitAge / 85);
+      const pressDip = idle ? 0 : Math.max(0, 1 - pressAge / 70);
       l.button.texture = itemAt(
         itemAt(this.art.buttons, i),
-        Number(held) + (flash > 0.5 ? 2 : 0),
+        Number(held) + (hitFlash > 0.62 ? 2 : 0),
       );
       l.button.visible = true;
       l.button.position.set(x, g.strikeY);
-      l.button.scale.set(radius / 48);
+      const scalePulse =
+        hitKick > 0 ? 1 + 0.14 * hitKick * hitKick : 1 - 0.04 * pressDip;
+      l.button.scale.set((radius / 48) * scalePulse);
       l.glow.visible = flash > 0;
       if (flash > 0) {
         l.glow.position.set(x, g.strikeY);
-        l.glow.setSize(radius * 4, radius * 3);
+        l.glow.setSize(
+          radius * (3.6 + 0.9 * hitKick),
+          radius * (2.7 + 0.7 * hitKick),
+        );
         l.glow.alpha = flash;
       }
-      const miss = idle ? 0 : Math.max(0, 1 - (now - l.missAt) * 0.004);
+      const miss = idle
+        ? 0
+        : Math.max(0, 1 - Math.max(0, now - l.missAt) * 0.004);
       l.miss.visible = miss > 0;
       if (miss > 0) {
         l.miss.position.set(x, g.strikeY + (held ? radius * 0.08 : 0));
         l.miss.setSize(radius * 1.44, radius * 0.8);
         l.miss.alpha = miss * 0.7;
       }
-      const b = 1 - (now - l.hitAt) * 0.006;
+      const b = idle ? 0 : Math.max(0, 1 - hitAge / 130);
       l.burst.visible = b > 0;
       if (b > 0) {
         l.burst.texture = itemAt(this.art.bursts, f.stats.powerActive ? 1 : 0);
@@ -242,7 +249,7 @@ export class Effects {
     }
     for (let i = 0; i < this.rings.length; i++) {
       const r = itemAt(this.rings, i);
-      const life = 1 - (now - r.born) * 0.0032;
+      const life = 1 - Math.max(0, now - r.born) * 0.0032;
       r.view.visible = life > 0;
       if (life <= 0) continue;
       const diameter = radius * 2 * (1 + (1 - life) * 1.3);
@@ -253,7 +260,7 @@ export class Effects {
     for (let i = 0; i < this.flames.length; i++) {
       const p = itemAt(this.flames, i);
       if (!p.view.visible) continue;
-      const age = (now - p.born) / 1000,
+      const age = Math.max(0, now - p.born) / 1000,
         life = 1 - age * p.decay;
       if (life <= 0) {
         p.view.visible = false;
@@ -269,7 +276,7 @@ export class Effects {
     for (let i = 0; i < this.sparks.length; i++) {
       const p = itemAt(this.sparks, i);
       if (p.born === -Infinity) continue;
-      const age = (now - p.born) / 1000,
+      const age = Math.max(0, now - p.born) / 1000,
         life = 1 - age * p.decay;
       if (life <= 0) {
         p.born = -Infinity;
