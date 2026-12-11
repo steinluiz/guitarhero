@@ -14,6 +14,9 @@ import {
 import { SONGS } from './songs.js';
 import { Game } from './game.js';
 import { initMultiplayer } from './multiplayer.js';
+import { warnIfNoGpu } from './gpu.js';
+
+warnIfNoGpu();
 
 const $ = (id) => document.getElementById(id);
 const CUSTOM = 'custom';

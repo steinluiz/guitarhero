@@ -21,6 +21,17 @@ const POWER_FULL_SECONDS = 16; // medidor cheio dura 16 s (50% = 8 s)
 const POWER_COLOR = '#67e8f9';
 const MIN_RECORD_SUSTAIN = 0.25; // segurar > 250 ms vira nota longa no modo Gravar
 const COUNTDOWN = 3; // segundos de contagem antes da música
+const FONT_UI = 'Oswald, Inter, system-ui, sans-serif';
+const FONT_ROCK = '"Metal Mania", Oswald, serif';
+const FIRE = ['#fde047', '#fb923c', '#f97316', '#ef4444'];
+const BLUE_FIRE = ['#ecfeff', '#a5f3fc', '#67e8f9', '#3b82f6'];
+
+// Veios da madeira do braço: posições fixas (laneX -1..1), geradas uma vez.
+const WOOD_GRAIN = (() => {
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  return Array.from({ length: 46 }, () => ({ x: rnd() * 2 - 1, a: 0.05 + rnd() * 0.12, w: 0.5 + rnd() * 2.5, light: rnd() < 0.3 }));
+})();
 
 export class Game {
   constructor(canvas, player) {
@@ -293,6 +304,7 @@ export class Game {
       }
       this.score += dt * 30 * this.multiplier();
       if (Math.random() < dt * 40) this.spawnSparks(n.lane, 1, 0.6);
+      if (Math.random() < dt * 30) this.spawnFlames(n.lane, 1);
     }
     for (let i = 0; i < 5; i++) this.flash[i] = Math.max(0, this.flash[i] - dt * 4);
     this.powerFlash = Math.max(0, this.powerFlash - dt * 1.5);
@@ -448,30 +460,93 @@ export class Game {
 
     const zMin = -0.12;
     const corners = [this.project(1, -1), this.project(1, 1), this.project(zMin, 1), this.project(zMin, -1)];
+    const outline = () => {
+      ctx.beginPath();
+      corners.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.closePath();
+    };
+
+    // braço da guitarra: jacarandá escuro que some no horizonte
     const grad = ctx.createLinearGradient(0, corners[0].y, 0, corners[2].y);
-    grad.addColorStop(0, 'rgba(20,20,32,0)');
-    grad.addColorStop(0.25, 'rgba(24,24,40,0.9)');
-    grad.addColorStop(1, 'rgba(30,30,52,0.98)');
+    grad.addColorStop(0, 'rgba(24,12,8,0)');
+    grad.addColorStop(0.22, 'rgba(40,21,13,0.94)');
+    grad.addColorStop(1, 'rgba(70,38,22,0.98)');
     ctx.fillStyle = grad;
-    ctx.beginPath();
-    corners.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-    ctx.closePath();
+    outline();
     ctx.fill();
 
-    // divisórias
+    ctx.save();
+    outline();
+    ctx.clip();
+    // veios da madeira
+    for (const v of WOOD_GRAIN) {
+      const a = this.project(1, v.x);
+      const b = this.project(zMin, v.x);
+      ctx.strokeStyle = v.light ? `rgba(255,190,140,${v.a * 0.35})` : `rgba(0,0,0,${v.a * 1.6})`;
+      ctx.lineWidth = v.w;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+    // luz de palco batendo perto do jogador
+    const g = this.geometry();
+    const glow = ctx.createRadialGradient(g.cx, g.strikeY, 0, g.cx, g.strikeY, g.halfW * 1.4);
+    glow.addColorStop(0, this.powerActive ? 'rgba(103,232,249,0.2)' : 'rgba(249,115,22,0.18)');
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+
+    // divisórias discretas entre as pistas
     ctx.lineWidth = 1;
-    for (let i = 0; i <= 5; i++) {
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    for (let i = 1; i < 5; i++) {
       const lx = -1 + i * 0.4;
       const a = this.project(1, lx);
       const b = this.project(zMin, lx);
-      const rail = i === 0 || i === 5;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+
+    // cordas: uma no meio de cada pista, mais grossas para a direita
+    for (let lane = 0; lane < 5; lane++) {
+      const x = this.laneX(lane);
+      const a = this.project(1, x);
+      const b = this.project(zMin, x);
+      const sg = ctx.createLinearGradient(0, a.y, 0, b.y);
+      sg.addColorStop(0, 'rgba(212,212,216,0)');
+      sg.addColorStop(1, `rgba(228,228,231,${0.25 + lane * 0.05})`);
+      ctx.strokeStyle = sg;
+      ctx.lineWidth = 1 + lane * 0.35;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+
+    // trilhos cromados nas bordas (no poder, ficam em brasa azul)
+    for (const side of [-1, 1]) {
+      const a = this.project(1, side);
+      const b = this.project(zMin, side);
       ctx.save();
-      if (rail && this.powerActive) {
-        ctx.strokeStyle = POWER_COLOR;
-        ctx.lineWidth = 3;
+      const rg = ctx.createLinearGradient(0, a.y, 0, b.y);
+      if (this.powerActive) {
+        rg.addColorStop(0, 'rgba(103,232,249,0)');
+        rg.addColorStop(1, POWER_COLOR);
         ctx.shadowColor = POWER_COLOR;
         ctx.shadowBlur = 18;
-      } else ctx.strokeStyle = rail ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.08)';
+      } else {
+        rg.addColorStop(0, 'rgba(228,228,231,0)');
+        rg.addColorStop(0.6, 'rgba(161,161,170,0.8)');
+        rg.addColorStop(1, '#f4f4f5');
+        ctx.shadowColor = 'rgba(249,115,22,0.6)';
+        ctx.shadowBlur = 10;
+      }
+      ctx.strokeStyle = rg;
+      ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
@@ -482,18 +557,56 @@ export class Game {
 
   drawBeats(t) {
     const ctx = this.ctx;
+    const g = this.geometry();
+    let bar = 0;
+    let prevBarZ = null;
     for (const b of this.beats) {
       const z = (b.t - t) / this.lookahead;
-      if (z < -0.05) continue;
       if (z > 1) break;
+      if (b.bar) bar++;
+      const lastBarZ = prevBarZ;
+      if (b.bar) prevBarZ = z;
+      if (z < -0.05) continue;
       const l = this.project(z, -1);
       const r = this.project(z, 1);
-      ctx.strokeStyle = b.bar ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.07)';
-      ctx.lineWidth = b.bar ? 2 * l.s : 1;
+      const fade = Math.min(1, (1 - z) * 4); // some no horizonte
+      if (!b.bar) {
+        ctx.strokeStyle = `rgba(255,220,190,${0.06 * fade})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(l.x, l.y);
+        ctx.lineTo(r.x, r.y);
+        ctx.stroke();
+        continue;
+      }
+      // traste: sombra embaixo, metal em cima
+      ctx.strokeStyle = `rgba(0,0,0,${0.5 * fade})`;
+      ctx.lineWidth = 3 * l.s + 1;
+      ctx.beginPath();
+      ctx.moveTo(l.x, l.y + 1.5 * l.s);
+      ctx.lineTo(r.x, r.y + 1.5 * l.s);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(228,228,231,${0.55 * fade})`;
+      ctx.lineWidth = 2.2 * l.s + 0.5;
       ctx.beginPath();
       ctx.moveTo(l.x, l.y);
       ctx.lineTo(r.x, r.y);
       ctx.stroke();
+      // marcação entre este traste e o anterior: a cada 2 compassos, dupla a cada 8
+      if (lastBarZ !== null && bar % 2 === 0) {
+        const mz = (lastBarZ + z) / 2;
+        if (mz > -0.05) {
+          const xs = bar % 8 === 0 ? [-0.2, 0.2] : [0];
+          ctx.fillStyle = `rgba(250,245,235,${0.3 * Math.min(1, (1 - mz) * 4)})`;
+          for (const dx of xs) {
+            const q = this.project(mz, dx);
+            const rr = g.halfW * 0.045 * q.s;
+            ctx.beginPath();
+            ctx.ellipse(q.x, q.y, rr, rr * 0.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
     }
   }
 
@@ -509,6 +622,16 @@ export class Game {
       const flash = this.flash[lane];
       const press = held ? r * 0.08 : 0; // botão "afunda" quando apertado
       ctx.save();
+      // aro cromado
+      const chrome = ctx.createLinearGradient(0, p.y - r * 0.7, 0, p.y + r * 0.8);
+      chrome.addColorStop(0, '#fafafa');
+      chrome.addColorStop(0.45, '#71717a');
+      chrome.addColorStop(0.55, '#3f3f46');
+      chrome.addColorStop(1, '#d4d4d8');
+      ctx.fillStyle = chrome;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y + r * 0.1, r * 1.14, r * 0.66, 0, 0, Math.PI * 2);
+      ctx.fill();
       // base (parede do botão)
       ctx.fillStyle = shade(color, -0.55);
       ctx.beginPath();
@@ -551,7 +674,7 @@ export class Game {
       }
       ctx.restore();
       ctx.fillStyle = held || flash > 0.5 ? 'rgba(10,10,18,0.8)' : 'rgba(255,255,255,0.55)';
-      ctx.font = `700 ${Math.round(r * 0.42)}px Inter, system-ui, sans-serif`;
+      ctx.font = `700 ${Math.round(r * 0.42)}px ${FONT_UI}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(KEY_LABELS[lane], p.x, p.y + press + 1);
@@ -563,6 +686,28 @@ export class Game {
     this.rings.push({ lane, life: 1, star });
     this.bursts[lane] = 1;
     this.spawnSparks(lane, star ? 26 : 16, 1);
+    this.spawnFlames(lane, star ? 22 : 14);
+  }
+
+  // Labaredas que sobem do botão (azuis durante o poder).
+  spawnFlames(lane, count) {
+    const g = this.geometry();
+    const p = this.project(0, this.laneX(lane));
+    const k = g.halfW / 300;
+    const palette = this.powerActive ? BLUE_FIRE : FIRE;
+    for (let i = 0; i < count; i++) {
+      this.particles.push({
+        flame: true,
+        x: p.x + (Math.random() - 0.5) * g.halfW * 0.16,
+        y: p.y - Math.random() * 6 * k,
+        vx: (Math.random() - 0.5) * 60 * k,
+        vy: -(140 + Math.random() * 220) * k,
+        life: 1,
+        decay: 1.8 + Math.random() * 1.6,
+        size: (9 + Math.random() * 14) * k,
+        color: palette[Math.floor(Math.random() * palette.length)],
+      });
+    }
   }
 
   spawnSparks(lane, count, power) {
@@ -590,7 +735,7 @@ export class Game {
     for (const pt of this.particles) {
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
-      pt.vy += 900 * dt; // gravidade
+      pt.vy += (pt.flame ? -120 : 900) * dt; // fogo sobe, faísca cai
       pt.life -= pt.decay * dt;
     }
     this.particles = this.particles.filter((pt) => pt.life > 0);
@@ -614,7 +759,7 @@ export class Game {
       const b = this.bursts[lane];
       if (b <= 0) continue;
       const p = this.project(0, this.laneX(lane));
-      const color = this.powerActive ? POWER_COLOR : LANE_COLORS[lane];
+      const color = this.powerActive ? POWER_COLOR : '#f97316';
       const w = g.halfW * 0.16;
       const h = g.halfW * 0.9 * (0.6 + 0.4 * b);
       const grad = ctx.createLinearGradient(0, p.y, 0, p.y - h);
@@ -641,8 +786,20 @@ export class Game {
       ctx.ellipse(p.x, p.y, rad, rad * 0.55, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
-    // faíscas
+    // fogo e faíscas
     for (const pt of this.particles) {
+      if (pt.flame) {
+        const rad = pt.size * (0.4 + pt.life * 0.8);
+        const fg = ctx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, rad);
+        fg.addColorStop(0, hexA('#fff7ed', 0.5 * pt.life));
+        fg.addColorStop(0.35, hexA(pt.color, 0.6 * pt.life));
+        fg.addColorStop(1, hexA(pt.color, 0));
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.ellipse(pt.x, pt.y, rad * 0.7, rad, 0, 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      }
       ctx.fillStyle = hexA(pt.color, Math.min(1, pt.life * 1.5));
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, pt.size * (0.5 + pt.life * 0.5), 0, Math.PI * 2);
@@ -712,7 +869,10 @@ export class Game {
       const prog = Math.max(0, Math.min(1, t / (this.lastNoteEnd || 1)));
       ctx.fillStyle = 'rgba(255,255,255,0.08)';
       ctx.fillRect(0, 0, w, 3);
-      ctx.fillStyle = '#ec4899';
+      const pg = ctx.createLinearGradient(0, 0, w, 0);
+      pg.addColorStop(0, '#b91c1c');
+      pg.addColorStop(1, '#fbbf24');
+      ctx.fillStyle = pg;
       ctx.fillRect(0, 0, w * prog, 3);
     } else {
       ctx.textAlign = 'left';
@@ -721,9 +881,9 @@ export class Game {
       ctx.arc(28, 36, 7, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#fff';
-      ctx.font = '700 18px Inter, system-ui, sans-serif';
+      ctx.font = '700 18px ' + FONT_UI;
       ctx.fillText(`GRAVANDO · ${this.recorded.length} notas`, 44, 42);
-      ctx.font = '500 13px Inter, system-ui, sans-serif';
+      ctx.font = '500 13px ' + FONT_UI;
       ctx.fillStyle = 'rgba(255,255,255,0.6)';
       ctx.fillText('Aperte as teclas no ritmo da guitarra. Segure para nota longa. Esc para terminar.', 20, 66);
     }
@@ -732,7 +892,7 @@ export class Game {
     let section = null;
     for (const s of this.sections) if (s.t <= t) section = s.name;
     ctx.textAlign = 'center';
-    ctx.font = '600 13px Inter, system-ui, sans-serif';
+    ctx.font = '600 13px ' + FONT_UI;
     ctx.fillStyle = 'rgba(255,255,255,0.45)';
     const info = [section, this.adjustableOffset && `offset ${Math.round(this.offset * 1000)} ms`].filter(Boolean).join(' · ');
     ctx.fillText(info, w / 2, this.h - 12);
@@ -741,7 +901,7 @@ export class Game {
 
     if (this.phase === 'ready' || (this.phase === 'countdown' && now < this.countdownStart)) {
       ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      ctx.font = '600 18px Inter, system-ui, sans-serif';
+      ctx.font = '600 18px ' + FONT_UI;
       ctx.fillText('Esperando os outros jogadores…', w / 2, this.h * 0.45);
     } else if (this.phase === 'countdown') {
       const left = COUNTDOWN - (now - this.countdownStart) / 1000;
@@ -749,23 +909,23 @@ export class Game {
       const frac = left - Math.floor(left);
       ctx.save();
       ctx.globalAlpha = 0.35 + 0.65 * frac;
-      ctx.fillStyle = '#fff';
-      ctx.shadowColor = '#ec4899';
-      ctx.shadowBlur = 30;
-      ctx.font = `800 ${Math.round(90 + 40 * frac)}px Inter, system-ui, sans-serif`;
+      ctx.fillStyle = fireText(ctx, this.h * 0.42, 140);
+      ctx.shadowColor = '#f97316';
+      ctx.shadowBlur = 40;
+      ctx.font = `400 ${Math.round(100 + 50 * frac)}px ${FONT_ROCK}`;
       ctx.textBaseline = 'middle';
-      ctx.fillText(n > 0 ? String(n) : 'Vai!', w / 2, this.h * 0.42);
+      ctx.fillText(n > 0 ? String(n) : 'Rock!', w / 2, this.h * 0.42);
       ctx.restore();
     } else if (this.waiting && this.phase !== 'starting') {
       ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      ctx.font = '600 18px Inter, system-ui, sans-serif';
+      ctx.font = '600 18px ' + FONT_UI;
       ctx.fillText('Carregando o vídeo…', w / 2, this.h * 0.45);
-      ctx.font = '500 13px Inter, system-ui, sans-serif';
+      ctx.font = '500 13px ' + FONT_UI;
       ctx.fillStyle = 'rgba(255,255,255,0.5)';
       ctx.fillText('(se aparecer um anúncio, a contagem começa depois dele)', w / 2, this.h * 0.45 + 24);
       if (this.phase === 'loading' && now - this.loadingSince > 6000) {
-        ctx.fillStyle = '#f9a8d4';
-        ctx.font = '600 14px Inter, system-ui, sans-serif';
+        ctx.fillStyle = '#fb923c';
+        ctx.font = '600 14px ' + FONT_UI;
         ctx.fillText('Travou? Clique na pista para iniciar o vídeo.', w / 2, this.h * 0.45 + 54);
       }
     }
@@ -796,8 +956,8 @@ export class Game {
     ctx.textBaseline = 'middle';
     const cx = x + P.w / 2;
     // pontuação
-    ctx.fillStyle = '#fff';
-    ctx.font = `800 ${Math.round(26 * s)}px Inter, system-ui, sans-serif`;
+    ctx.fillStyle = '#fde68a';
+    ctx.font = `700 ${Math.round(30 * s)}px ${FONT_UI}`;
     ctx.fillText(Math.round(this.score).toLocaleString('pt-BR'), cx, y + 30 * s);
 
     // multiplicador
@@ -817,7 +977,7 @@ export class Game {
     ctx.stroke();
     ctx.shadowBlur = 0;
     ctx.fillStyle = col;
-    ctx.font = `800 ${Math.round(34 * s)}px Inter, system-ui, sans-serif`;
+    ctx.font = `400 ${Math.round(40 * s)}px ${FONT_ROCK}`;
     ctx.fillText(`${mult}x`, cx, cy + 2 * s);
 
     // 10 luzes: progresso até o próximo multiplicador
@@ -832,8 +992,8 @@ export class Game {
       ctx.fill();
     }
     ctx.fillStyle = 'rgba(255,255,255,0.55)';
-    ctx.font = `600 ${Math.round(12 * s)}px Inter, system-ui, sans-serif`;
-    ctx.fillText(`combo ${this.combo}`, cx, y + 184 * s);
+    ctx.font = `600 ${Math.round(12 * s)}px ${FONT_UI}`;
+    ctx.fillText(`COMBO ${this.combo}`, cx, y + 184 * s);
     ctx.restore();
   }
 
@@ -848,7 +1008,7 @@ export class Game {
     ctx.textBaseline = 'middle';
     const cx = x + P.w / 2;
     ctx.fillStyle = 'rgba(255,255,255,0.7)';
-    ctx.font = `700 ${Math.round(12 * s)}px Inter, system-ui, sans-serif`;
+    ctx.font = `700 ${Math.round(12 * s)}px ${FONT_UI}`;
     ctx.fillText('PODER', cx, y + 20 * s);
 
     // medidor vertical em 4 blocos de 25%
@@ -883,7 +1043,7 @@ export class Game {
     ctx.stroke();
 
     const ready = !this.powerActive && this.power >= POWER_MIN_TO_USE;
-    ctx.font = `700 ${Math.round(12 * s)}px Inter, system-ui, sans-serif`;
+    ctx.font = `700 ${Math.round(12 * s)}px ${FONT_UI}`;
     if (this.powerActive) {
       ctx.fillStyle = POWER_COLOR;
       ctx.fillText('ATIVO · 2x', cx, y + 178 * s);
@@ -906,11 +1066,11 @@ export class Game {
     ctx.textAlign = 'right';
     ctx.textBaseline = 'alphabetic';
     entries.forEach((e, i) => {
-      ctx.font = `${e.you ? 700 : 500} 14px Inter, system-ui, sans-serif`;
-      ctx.fillStyle = e.you ? '#f9a8d4' : 'rgba(255,255,255,0.75)';
+      ctx.font = `${e.you ? 700 : 500} 14px ${FONT_UI}`;
+      ctx.fillStyle = e.you ? '#fb923c' : 'rgba(255,255,255,0.75)';
       const status = e.quit ? ' (saiu)' : e.finished ? ' ✓' : '';
       ctx.fillText(`${i + 1}. ${e.name}${status}`, x, y);
-      ctx.font = '600 13px Inter, system-ui, sans-serif';
+      ctx.font = '600 13px ' + FONT_UI;
       ctx.fillStyle = 'rgba(255,255,255,0.5)';
       ctx.fillText(Math.round(e.score).toLocaleString('pt-BR'), x, y + 17);
       y += 42;
@@ -995,11 +1155,14 @@ function roundRect(ctx, x, y, w, h, r) {
 
 function panelBox(ctx, P, glow = null, flash = 0) {
   ctx.save();
-  roundRect(ctx, P.x, P.y, P.w, P.h, 16 * P.s);
-  ctx.fillStyle = 'rgba(14,14,24,0.82)';
+  roundRect(ctx, P.x, P.y, P.w, P.h, 6 * P.s);
+  const bg = ctx.createLinearGradient(0, P.y, 0, P.y + P.h);
+  bg.addColorStop(0, 'rgba(30,28,30,0.92)');
+  bg.addColorStop(1, 'rgba(10,9,10,0.92)');
+  ctx.fillStyle = bg;
   ctx.fill();
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = glow ?? 'rgba(255,255,255,0.12)';
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = glow ?? '#52525b';
   if (glow) {
     ctx.shadowColor = glow;
     ctx.shadowBlur = 12 + 20 * flash;
@@ -1091,4 +1254,13 @@ function drawGem(ctx, x, y, r, color, star, now) {
     ctx.stroke();
   }
   ctx.restore();
+}
+
+// Degradê de fogo vertical para texto centrado em y com altura ~size.
+function fireText(ctx, y, size) {
+  const g = ctx.createLinearGradient(0, y - size / 2, 0, y + size / 2);
+  g.addColorStop(0, '#fef08a');
+  g.addColorStop(0.5, '#f97316');
+  g.addColorStop(1, '#b91c1c');
+  return g;
 }
