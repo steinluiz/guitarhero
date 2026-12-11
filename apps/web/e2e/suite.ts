@@ -93,11 +93,13 @@ export async function runSuite(browser: Browser, base: string) {
       await page.clock.runFor(320);
       await phase(page, "playing");
       if (song === SONGS[0]) {
+        await page.locator("#volume").focus();
         await page.keyboard.press("Escape");
         await page.clock.runFor(270);
         await page.locator("#pause").waitFor();
         await page.clock.fastForward(1000);
-        await button(page, ui.resume).dispatchEvent("click");
+        await button(page, ui.resume).focus();
+        await page.keyboard.press("Space");
         await page.clock.fastForward(3100);
         await page.clock.runFor(320);
         await phase(page, "playing");
@@ -212,6 +214,14 @@ export async function runSuite(browser: Browser, base: string) {
     await phase(page, "playing");
     await page.keyboard.press("ArrowUp");
     await page.keyboard.press("PageUp");
+    await page.evaluate(() => {
+      const field = document.body.appendChild(document.createElement("input"));
+      field.id = "typing";
+      field.focus();
+    });
+    await page.keyboard.type("ask");
+    assert.equal(await page.locator("#typing").inputValue(), "ask");
+    await page.locator("#typing").evaluate((el) => el.remove());
     await page.keyboard.press("a");
     await page.keyboard.down("s");
     await page.waitForTimeout(380);
@@ -240,6 +250,12 @@ export async function runSuite(browser: Browser, base: string) {
     });
     await page.getByText("Chart importado · 2 notas").waitFor();
     await button(page, ui.calibrate).click();
+    await button(page, ui.tap).focus();
+    await page.keyboard.press("Space");
+    await page.getByText(/^1 batidas/).waitFor();
+    await button(page, ui.tapVisual).focus();
+    await page.keyboard.press("Space");
+    assert.equal(await page.getByText(/batidas · variação/).count(), 0);
     for (let i = 0; i < 9; i++) {
       await page.evaluate((i) => {
         for (const [type, ts] of [

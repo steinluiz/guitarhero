@@ -15,6 +15,13 @@ const KEY_TO_LANE: Readonly<Record<string, Lane>> = {
 
 export type InputSink = (input: Input) => void;
 
+/** Native controls keep their own key activation and editing behavior. */
+export function isKeyboardControl(target: EventTarget | null): boolean {
+  return !!(target as HTMLElement | null)?.closest?.(
+    "button, input, select, textarea, a[href], [contenteditable]:not([contenteditable=false])",
+  );
+}
+
 export class KeyboardAdapter {
   private readonly mapTime: (perfMs: number) => number;
   private readonly onInput: InputSink;
@@ -64,13 +71,7 @@ export class KeyboardAdapter {
   };
 
   private handle(event: KeyboardEvent, kind: "down" | "up"): void {
-    if (
-      kind === "down" &&
-      (event.target as Element | null)?.matches?.(
-        "input, textarea, select, [contenteditable=true]",
-      )
-    )
-      return;
+    if (kind === "down" && isKeyboardControl(event.target)) return;
     if (event.code === "Space") {
       if (kind === "down") {
         event.preventDefault();
