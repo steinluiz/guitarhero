@@ -4,14 +4,25 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
+    "dev": "sh scripts/dev.sh",
+    "build": "bun run --filter @gh/web build && bun run --filter @gh/server build",
+    "preview": "vite preview",
+    "test": "bun test",
+    "typecheck": "tsc -p packages/engine/tsconfig.json && tsc -p tsconfig.json",
+    "lint": "biome check && bun scripts/check-boundaries.ts"
   },
   "devDependencies": {
-    "vite": "6.3.5"
+    "vite": "6.3.5",
+    "typescript": "7.0.2",
+    "@biomejs/biome": "2.6.10",
+    "@types/bun": "1.4.5"
   },
   "dependencies": {
     "ws": "^8.18.0"
-  }
+  },
+  "packageManager": "bun@1.4.5",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ]
 }

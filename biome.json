@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": {
+    "includes": [
+      "apps/**",
+      "packages/**",
+      "scripts/**",
+      "tests/**",
+      "*.json",
+      "!package-lock.json",
+      "!!**/dist",
+      "!!tests/fixtures"
+    ]
+  },
+  "formatter": {
+    "indentStyle": "space"
+  }
+}
