@@ -4,6 +4,7 @@ import { parseMidiFile } from "@gh/charts";
 import type { Browser, Page } from "playwright";
 import { SONGS } from "../../song-catalog.ts";
 import { ui } from "../src/i18n/pt-BR.ts";
+import { stubYouTube } from "./youtube.ts";
 
 const screenshots = new URL(
   "../../../docs/research/ui-screenshots/",
@@ -67,8 +68,6 @@ export async function runSuite(browser: Browser, base: string) {
       true,
     );
     assert.equal(await page.locator("#offset").count(), 0);
-    const video = await page.locator(".video").boundingBox();
-    assert(video && Math.min(video.width, video.height) >= 200);
     await shot(page, "menu");
     await page.clock.pauseAt(new Date(epoch.getTime() + 60000));
     for (const song of SONGS) {
@@ -295,6 +294,8 @@ export async function runSuite(browser: Browser, base: string) {
       const file = await Bun.file(
         new URL(fixture, import.meta.url),
       ).arrayBuffer();
+      // Establish a fresh success state even when two files have identical MIDI contents.
+      await page.locator('#sources [data-source="official"]').click();
       await page.locator("#importFile").setInputFiles({
         name: `test.${extension}`,
         mimeType: "application/octet-stream",
@@ -523,13 +524,26 @@ export async function runSuite(browser: Browser, base: string) {
           HTMLCanvasElement.prototype.getContext,
           {
             apply(target, canvas, args) {
-              if (canvas.id === "highway" && (unsupported || args[0] !== "2d"))
-                return null;
+              if (canvas.id === "highway") {
+                if (unsupported) return null;
+                if (args[0].includes("webgl")) {
+                  const gl = Reflect.apply(target, canvas, args);
+                  if (gl) {
+                    document.documentElement.dataset.acquired = "true";
+                    gl.getContextAttributes = () => {
+                      throw new Error("Failed after WebGL acquisition");
+                    };
+                  }
+                  return gl;
+                }
+              }
               return Reflect.apply(target, canvas, args);
             },
           },
         );
       }, unsupported);
+      const epoch = new Date("2025-01-01");
+      await page.clock.install({ time: epoch });
       await page.goto(url);
       if (unsupported) {
         await page.getByRole("alert").waitFor();
@@ -546,6 +560,69 @@ export async function runSuite(browser: Browser, base: string) {
               (canvas) => !!(canvas as HTMLCanvasElement).getContext("2d"),
             ),
         );
+        assert.equal(
+          await page.locator("html").getAttribute("data-acquired"),
+          "true",
+        );
+        await page.locator('#songList [data-song="custom"]').click();
+        await page.locator("#videoUrl").fill("gGdGFtwCNBE");
+        await page.locator("#importFile").setInputFiles({
+          name: "sustain.json",
+          mimeType: "application/json",
+          buffer: Buffer.from(
+            JSON.stringify({
+              difficulty: "easy",
+              notes: [{ t: 1, lane: 0, len: 1 }],
+            }),
+          ),
+        });
+        await page.locator("#play:enabled").waitFor();
+        await page.clock.pauseAt(new Date(epoch.getTime() + 60000));
+        await page.locator("#play").dispatchEvent("click");
+        await page.clock.runFor(64);
+        await page.clock.fastForward(3100);
+        await page.clock.runFor(128);
+        const remaining = await page.evaluate(
+          () =>
+            1000 -
+            performance.now() +
+            Number(document.documentElement.dataset.mediaOrigin),
+        );
+        await page.clock.fastForward(remaining);
+        // Inspect the green ribbon halfway between its projected endpoints.
+        const green = await page.locator("canvas#highway").evaluate((el) => {
+          const c = el as HTMLCanvasElement;
+          const h = c.height,
+            w = c.width;
+          const ctx = c.getContext("2d");
+          if (!ctx) throw Error("Canvas renderer missing");
+          const scale = 0.75;
+          const x = w / 2 - 0.8 * Math.min(w * 0.3, h * 0.42) * scale;
+          const y = h * 0.86 - ((h * 0.8) / (1 - 1 / 3.4)) * (1 - scale);
+          return Array.from(ctx.getImageData(x, y, 1, 1).data);
+        });
+        assert(
+          (green[1] ?? 0) > 60 && (green[1] ?? 0) > 2 * (green[0] ?? 255),
+          JSON.stringify(green),
+        );
+        for (const [type, advance] of [
+          ["keydown", 1000],
+          ["keyup", 4000],
+        ] as const) {
+          await page.evaluate((type) => {
+            const e = new KeyboardEvent(type, { code: "KeyA", bubbles: true });
+            Object.defineProperty(e, "timeStamp", { value: performance.now() });
+            window.dispatchEvent(e);
+          }, type);
+          await page.clock.runFor(32);
+          await page.clock.fastForward(advance - 32);
+        }
+        await page.locator("#results").waitFor();
+        assert.equal(
+          await page.locator("#results .stats b").nth(2).textContent(),
+          "1",
+        );
+        assert(Number(await page.locator("#results .big").textContent()) > 50);
       }
       await done(page);
     }
@@ -553,6 +630,71 @@ export async function runSuite(browser: Browser, base: string) {
       "WebGL unavailable: Canvas fallback and unsupported-renderer error passed",
     );
   }
+  async function mobilePlayer() {
+    for (const width of [320, 390]) {
+      const page = await newPage();
+      await page.setViewportSize({ width, height: 844 });
+      await stubYouTube(page);
+      await page.addInitScript(() => {
+        // CDP changes devicePixelRatio but headless Chromium does not send the
+        // display-change notification. Deliver it to the registered query.
+        const match = window.matchMedia.bind(window);
+        window.matchMedia = query => {
+          const list = match(query);
+          if (query.startsWith("(resolution:")) window.addEventListener("test:dpr", () => list.dispatchEvent(new Event("change")), {once:true});
+          return list;
+        };
+        const get = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = new Proxy(get, {
+          apply(target, canvas, args) {
+            if (canvas.id === "highway" && args[0] === "webgl2") {
+              const d = document.documentElement.dataset;
+              d.rendererCount = String(Number(d.rendererCount ?? 0) + 1);
+            }
+            return Reflect.apply(target, canvas, args);
+          },
+        });
+      });
+      await page.goto(base);
+      await page.locator("#play").click();
+      await phase(page, "playing");
+      const iframe = page.locator("iframe#yt");
+      const box = await iframe.boundingBox();
+      assert(await iframe.isVisible());
+      assert(
+        box &&
+          box.width >= 200 &&
+          box.height >= 200 &&
+          box.y + box.height > 0 &&
+          box.y < 844,
+        JSON.stringify(box),
+      );
+      assert.equal(
+        await page.locator("html").getAttribute("data-player-count"),
+        "1",
+      );
+      assert.equal(
+        await page.locator("html").getAttribute("data-renderer-count"),
+        "1",
+      );
+      const cdp = await page.context().newCDPSession(page);
+      for (const ratio of [2, 1]) {
+        await cdp.send("Emulation.setDeviceMetricsOverride", {
+          width,
+          height: 844,
+          deviceScaleFactor: ratio,
+          mobile: false,
+        });
+        await page.evaluate(() => window.dispatchEvent(new Event("test:dpr")));
+        await page.waitForFunction((ratio) => {
+          const c = document.querySelector<HTMLCanvasElement>("#highway");
+          return c && c.width === Math.round(c.clientWidth * ratio);
+        }, ratio);
+      }
+      await done(page);
+    }
+  }
+  await mobilePlayer();
   await recording();
   await multiplayer();
   await rendererFallback();

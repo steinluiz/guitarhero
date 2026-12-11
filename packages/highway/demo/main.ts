@@ -19,13 +19,14 @@ function dispatch(type: string, code: string) {
 type MutableFrame = { -readonly [K in keyof HighwayFrame]: HighwayFrame[K] };
 
 export async function startDemo(chart: Chart, makeEngine: () => Engine) {
-  const canvas = document.querySelector<HTMLCanvasElement>("#highway");
+  const template = document.querySelector<HTMLCanvasElement>("#highway");
   const phaseSelect = document.querySelector<HTMLSelectElement>("#phase");
   const start = document.querySelector<HTMLButtonElement>("#start");
-  if (!canvas || !phaseSelect || !start)
+  if (!template || !phaseSelect || !start)
     throw new Error("Controles da pista ausentes.");
   const select = phaseSelect;
-  const highway = await createHighway({ canvas });
+  const highway = await createHighway({ canvas: template });
+  const { canvas } = highway;
   let engine = makeEngine(),
     next = 0,
     origin = 0,

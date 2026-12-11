@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { GameResult } from "../game/index.ts";
 import { errorText, invalidVideo, ui } from "../i18n/pt-BR.ts";
 import { isOffsetAdjustable, offsetsFor } from "../storage/index.ts";
@@ -105,8 +105,12 @@ export function App() {
       show("menu");
     }
   }
+  useLayoutEffect(() => {
+    if (screen === "playing" && window.matchMedia("(max-width: 900px)").matches)
+      document.querySelector(".video")?.scrollIntoView({ block: "start" });
+  }, [screen]);
   return (
-    <div className="layout">
+    <div className="layout" data-playing={screen === "playing"}>
       <section className="stage">
         <Stage onReady={setRuntime} onError={setFailure} />
         {runtime && (

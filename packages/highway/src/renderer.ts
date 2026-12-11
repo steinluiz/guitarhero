@@ -1,4 +1,11 @@
-import { autoDetectRenderer, type RendererPreference } from "pixi.js";
+import {
+  CanvasRenderer,
+  isWebGLSupported,
+  isWebGPUSupported,
+  type Renderer,
+  WebGLRenderer,
+  WebGPURenderer,
+} from "pixi.js";
 
 export class HighwayUnsupportedError extends Error {
   override readonly name = "HighwayUnsupportedError";
@@ -11,24 +18,46 @@ export class HighwayUnsupportedError extends Error {
 }
 
 export async function selectRenderer(
-  canvas: HTMLCanvasElement,
+  template: HTMLCanvasElement,
   resolution: number,
 ) {
-  const preferences: RendererPreference[] = ["webgl", "webgpu", "canvas"];
+  let canvas = template;
   let cause: unknown;
-  for (const backend of preferences) {
+  for (const backend of ["webgl", "webgpu", "canvas"] as const) {
+    let renderer: Renderer | undefined;
     try {
-      // Pixi probes support, then initializes only the first matching backend.
-      // Separate attempts also cover a successful probe followed by failed init.
-      return await autoDetectRenderer({
-        preference: [backend],
+      if (backend === "webgl" && !isWebGLSupported()) continue;
+      if (backend === "webgpu" && !(await isWebGPUSupported())) continue;
+      renderer =
+        backend === "webgl"
+          ? new WebGLRenderer()
+          : backend === "webgpu"
+            ? new WebGPURenderer()
+            : new CanvasRenderer();
+      await renderer.init({
         canvas,
         resolution,
         antialias: false,
         backgroundAlpha: 0,
       });
+      if (canvas !== template) template.replaceWith(canvas);
+      return { renderer, canvas };
     } catch (error) {
       cause = error;
+      // A partially initialized Pixi system may itself throw on destroy. Give
+      // the other systems (including events and context) their teardown too.
+      if (renderer) {
+        for (const system of [...renderer.runners.destroy.items].reverse()) {
+          try {
+            system.destroy(false);
+          } catch {
+            /* init did not complete */
+          }
+        }
+        renderer.runners.destroy.removeAll();
+        renderer.destroy();
+      }
+      canvas = template.cloneNode(false) as HTMLCanvasElement;
     }
   }
   throw new HighwayUnsupportedError(cause);
