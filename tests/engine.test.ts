@@ -319,17 +319,3 @@ test("a full activation lasts sixteen seconds and active phrases refill up to th
   expect(engine.update(19000)).toEqual([{ type: "powerEnded", t: 19000 }]);
   expect(engine.stats.powerActive).toBe(false);
 });
-
-test("only a sustain still engaged at its exact tail qualifies for a release pulse", () => {
-  const engine = new Engine(
-    normalizeChart({ notes: [{ t: 100, lane: 0, len: 200 }] }),
-  );
-  for (const up of [299.99, 300, 301]) {
-    engine.processUpTo(400, [
-      { kind: "down", lane: 0, t: 100 },
-      { kind: "up", lane: 0, t: up },
-    ]);
-    expect(engine.notes[0]?.held).toBe(false);
-    expect(!!engine.notes[0]?.sustainCompleted).toBe(up >= 300);
-  }
-});

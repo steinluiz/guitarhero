@@ -1,7 +1,6 @@
 import { Container, RendererType } from "pixi.js";
 import { makeArt } from "./art.ts";
 import { Effects } from "./effects.ts";
-import { applyFeedbackPreset, feedbackConfig } from "./feedback-config.ts";
 import { Hud } from "./hud.ts";
 import { Projection } from "./layout.ts";
 import { Notes } from "./notes.ts";
@@ -27,22 +26,10 @@ export const createHighway = async ({
     stage = new Container(),
     neck = stage.addChild(new Container());
   const track = neck.addChild(new Track());
-  const effects = new Effects(art, g);
-  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const applyMotion = () => {
-    effects.reducedMotion = motion.matches;
-  };
-  applyMotion();
-  motion.addEventListener("change", applyMotion);
-  const notes = new Notes(g, art, renderer.type === RendererType.CANVAS),
+  const effects = new Effects(art, g),
+    notes = new Notes(g, art, renderer.type === RendererType.CANVAS),
     hud = new Hud(art);
-  // Keep decorative hit energy behind incoming gems. Receptors remain a
-  // distinct layer so their mechanical state is always legible at the line.
-  neck.addChild(notes.beatsLayer, effects.buttons, effects.layer, notes.layer);
-  if (import.meta.env.DEV)
-    Object.assign(window, {
-      __GH_FEEDBACK__: { config: feedbackConfig, preset: applyFeedbackPreset },
-    });
+  neck.addChild(notes.beatsLayer, effects.buttons, notes.layer, effects.layer);
   stage.addChild(hud.layer);
   const renderOptions = { container: stage };
   let width = 0,
@@ -87,8 +74,9 @@ export const createHighway = async ({
         hud.layer.visible =
           !idle;
       track.setPower(!idle && f.stats.powerActive);
-      if (!idle) notes.draw(f);
+      if (!idle) notes.draw(f, effects);
       effects.draw(f, idle);
+      neck.x = effects.shake(f.nowMs, idle);
       if (!idle)
         hud.draw(f, Math.max(0, 1 - (f.nowMs - effects.powerAt) * 0.0015));
       renderer.render(renderOptions);
@@ -97,7 +85,6 @@ export const createHighway = async ({
     pressLane: (lane, now) => effects.press(lane, now),
     destroy() {
       resolutionQuery.removeEventListener("change", onResolutionChange);
-      motion.removeEventListener("change", applyMotion);
       track.release();
       stage.destroy({ children: true });
       art.destroy();
@@ -106,13 +93,6 @@ export const createHighway = async ({
   };
 };
 
-export {
-  applyFeedbackPreset,
-  FEEDBACK_PRESETS,
-  type FeedbackConfig,
-  type FeedbackPreset,
-  feedbackConfig,
-} from "./feedback-config.ts";
 export { HighwayUnsupportedError } from "./renderer.ts";
 export type {
   CreateHighway,

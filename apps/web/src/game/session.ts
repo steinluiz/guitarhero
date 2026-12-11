@@ -58,7 +58,6 @@ export interface GameSessionOptions {
   readonly frames?: FrameScheduler;
   readonly gamepads?: () => ArrayLike<Gamepad | null>;
   readonly clock?: SongClock;
-  readonly onHit?: () => void;
   /** Called once per frame that had at least one empty press. */
   readonly onOverstrum?: () => void;
 }
@@ -134,7 +133,6 @@ export class GameSession {
   private readonly keyboardTarget: EventTarget | undefined;
   private readonly frames: FrameScheduler;
   private readonly pads: () => ArrayLike<Gamepad | null>;
-  private readonly onHit: (() => void) | undefined;
   private readonly onOverstrum: (() => void) | undefined;
   private readonly keyboard: KeyboardAdapter;
   private readonly gamepad: GamepadAdapter;
@@ -182,7 +180,6 @@ export class GameSession {
       options.gamepads ??
       (() => globalThis.navigator?.getGamepads?.() ?? NO_GAMEPADS);
     this.clock = options.clock ?? new SongClock();
-    this.onHit = options.onHit;
     this.onOverstrum = options.onOverstrum;
     this.keyboard = new KeyboardAdapter(
       (perf) => this.clock.inputTime(perf),
@@ -706,7 +703,6 @@ export class GameSession {
       if (note) this.hitDeltas.push(event.t - note.t);
     }
     this.highway.pushEvents(events, now);
-    if (events.some((e) => e.type === "hit")) this.onHit?.();
     if (events.some((e) => e.type === "overstrum")) this.onOverstrum?.();
   }
 

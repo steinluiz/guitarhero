@@ -1,8 +1,3 @@
-import {
-  applyFeedbackPreset,
-  type FeedbackPreset,
-  feedbackConfig,
-} from "@gh/highway/feedback";
 import { useEffect, useState } from "react";
 import { type AudioSource, VolumeController } from "../audio/index.ts";
 import { ui } from "../i18n/pt-BR.ts";
@@ -30,15 +25,6 @@ export function Sidebar({
     setController(control);
     return () => control.detach();
   }, [audio]);
-  useEffect(() => {
-    applyFeedbackPreset(settings.feedbackPreset);
-    feedbackConfig.decorativeEffects = settings.decorativeEffects;
-    feedbackConfig.hitSoundVolume = settings.hitSoundVolume;
-  }, [
-    settings.feedbackPreset,
-    settings.decorativeEffects,
-    settings.hitSoundVolume,
-  ]);
   const v = settings.muted ? 0 : settings.volume;
   return (
     <aside className="side">
@@ -69,48 +55,6 @@ export function Sidebar({
         />
         <b>{v}%</b>
       </div>
-      <details className="card">
-        <summary>Efeitos de acerto</summary>
-        <label>
-          Perfil{" "}
-          <select
-            value={settings.feedbackPreset}
-            onChange={(e) =>
-              updateSettings({
-                feedbackPreset: e.currentTarget.value as FeedbackPreset,
-              })
-            }
-          >
-            <option value="Minimal">Mínimo</option>
-            <option value="Balanced">Equilibrado</option>
-            <option value="Energetic">Enérgico</option>
-          </select>
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={settings.decorativeEffects}
-            onChange={(e) =>
-              updateSettings({ decorativeEffects: e.currentTarget.checked })
-            }
-          />{" "}
-          Brilho e partículas
-        </label>
-        <label>
-          Som de palheta{" "}
-          <input
-            type="range"
-            min="0"
-            max="1"
-            step=".05"
-            value={settings.hitSoundVolume}
-            onChange={(e) =>
-              updateSettings({ hitSoundVolume: e.currentTarget.valueAsNumber })
-            }
-          />{" "}
-          {Math.round(settings.hitSoundVolume * 100)}%
-        </label>
-      </details>
       <div className="card">
         <h3>{ui.controls}</h3>
         <ul className="keys">

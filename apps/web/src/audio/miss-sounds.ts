@@ -12,9 +12,6 @@ export class MissSounds {
   private readonly context: AudioContext | null = null;
   private readonly gain: GainNode | null = null;
   private buffers: AudioBuffer[] = [];
-  private pickGain?: GainNode;
-  private pick: AudioBuffer | undefined;
-  private lastPick = -Infinity;
   private last = -1;
   private destroyed = false;
   private resuming = false;
@@ -30,23 +27,8 @@ export class MissSounds {
       gain.connect(context.destination);
       this.context = context;
       this.gain = gain;
-      const pick = context.createBuffer(
-        1,
-        Math.ceil(context.sampleRate * 0.024),
-        context.sampleRate,
-      );
-      const samples = pick.getChannelData(0);
-      let previous = 0;
-      for (let i = 0; i < samples.length; i++) {
-        const noise = Math.random() - 0.5;
-        samples[i] = (noise - previous) * Math.exp((-6 * i) / samples.length);
-        previous = noise;
-      }
-      this.pick = pick;
-      this.pickGain = context.createGain();
-      this.pickGain.connect(context.destination);
     } catch {
-      if (!this.gain) return;
+      return;
     }
     void Promise.all(URLS.map((url) => this.decode(url))).then((buffers) => {
       if (this.destroyed) return;
@@ -93,35 +75,6 @@ export class MissSounds {
     source.connect(gain);
     source.onended = () => source.disconnect();
     source.start();
-  }
-
-  unlockHit(): void {
-    if (this.context?.state === "suspended")
-      void this.context.resume().catch(() => {});
-  }
-
-  playHit(volume: number): void {
-    const ctx = this.context;
-    if (
-      !ctx ||
-      !this.pick ||
-      !this.pickGain ||
-      this.destroyed ||
-      !(volume > 0) ||
-      ctx.state !== "running" ||
-      ctx.currentTime - this.lastPick < 0.024
-    )
-      return;
-    this.lastPick = ctx.currentTime;
-    const voice = ctx.createBufferSource(),
-      gain = this.pickGain;
-    gain.gain.value = 0.065 * Math.min(1, volume);
-    voice.buffer = this.pick;
-    voice.connect(gain);
-    voice.onended = () => {
-      voice.disconnect();
-    };
-    voice.start();
   }
 
   play(): void {

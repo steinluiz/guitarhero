@@ -95,9 +95,10 @@ export function makeArt() {
   const gems = [...COLORS, 0x4b5563].map((color) => gem(color, false));
   const stars = COLORS.map((color) => gem(color, true));
   const buttons = COLORS.map((color, lane) =>
-    Array.from({ length: 2 }, (_, state) =>
+    Array.from({ length: 4 }, (_, state) =>
       paint(() => {
         const held = (state & 1) !== 0;
+        const flash = (state & 2) !== 0;
         const press = held ? 3.84 : 0;
         const chrome = ctx.createLinearGradient(0, -33.6, 0, 38.4);
         chrome.addColorStop(0, "#fafafa");
@@ -108,13 +109,20 @@ export function makeArt() {
         ellipse(6.72, 48, 26.4, shade(color, -0.55));
         ellipse(press, 48, 26.4, css(color));
         const gradient = ctx.createRadialGradient(0, press, 0, 0, press, 34.56);
-        gradient.addColorStop(0, held ? shade(color, -0.55) : "#1e1e2c");
-        gradient.addColorStop(1, held ? shade(color, -0.8) : "#08080e");
+        gradient.addColorStop(
+          0,
+          flash ? "#fff" : held ? shade(color, 0.45) : "#1e1e2c",
+        );
+        gradient.addColorStop(
+          1,
+          flash ? shade(color, 0.5) : held ? shade(color, -0.1) : "#08080e",
+        );
         ellipse(press, 34.56, 19.2, gradient);
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.font = `700 20px ${HUD_FONT}`;
-        ctx.fillStyle = "rgba(255,255,255,.55)";
+        ctx.fillStyle =
+          held || flash ? "rgba(10,10,18,.8)" : "rgba(255,255,255,.55)";
         ctx.fillText("ASJKL".charAt(lane), 0, press + 1);
       }),
     ),
@@ -127,6 +135,47 @@ export function makeArt() {
     grad.addColorStop(1, "rgba(255,255,255,0)");
     ellipse(0, 78, 78, grad);
   });
+  const ring = paint(() => {
+    ctx.beginPath();
+    ctx.arc(0, 0, 73, 0, 2 * Math.PI);
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = "#fff";
+    ctx.stroke();
+  });
+  const bursts = [0xf97316, POWER].map((color) =>
+    paint(() => {
+      const grad = ctx.createLinearGradient(0, 79, 0, -79);
+      grad.addColorStop(0, `${css(color)}bf`);
+      grad.addColorStop(0.3, "rgba(255,255,255,.35)");
+      grad.addColorStop(1, `${css(color)}00`);
+      ctx.beginPath();
+      ctx.moveTo(-79, 79);
+      ctx.lineTo(-24, -79);
+      ctx.lineTo(24, -79);
+      ctx.lineTo(79, 79);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+    }),
+  );
+  const flames = [
+    0xfde047,
+    0xfb923c,
+    0xf97316,
+    0xef4444,
+    0xecfeff,
+    0xa5f3fc,
+    POWER,
+    0x3b82f6,
+  ].map((color) =>
+    paint(() => {
+      const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, 77);
+      grad.addColorStop(0, "rgba(255,247,237,.5)");
+      grad.addColorStop(0.35, `${css(color)}99`);
+      grad.addColorStop(1, `${css(color)}00`);
+      ellipse(0, 53.9, 77, grad);
+    }),
+  );
   // HUD artwork uses its natural aspect ratio instead of square atlas cells.
   const surfaces: Texture[] = [];
   function surface(w: number, h: number, draw: (ctx: Brush) => void) {
@@ -189,6 +238,9 @@ export function makeArt() {
     buttons,
     glow,
     dot,
+    ring,
+    bursts,
+    flames,
     scorePanel,
     powerPanel,
     progress,

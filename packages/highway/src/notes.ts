@@ -1,6 +1,7 @@
 import { Container, MeshSimple, Sprite, Texture } from "pixi.js";
 import type { Art } from "./art.ts";
 import { CanvasRibbon } from "./canvas-ribbon.ts";
+import type { Effects } from "./effects.ts";
 import {
   COLORS,
   DisplayPool,
@@ -129,7 +130,7 @@ export class Notes {
     this.speed = f.lookaheadMs;
   }
 
-  draw(f: HighwayFrame) {
+  draw(f: HighwayFrame, effects: Effects) {
     this.prepare(f);
     const g = this.g,
       time = f.songTimeMs,
@@ -195,7 +196,7 @@ export class Notes {
           (n.status === "hit" && !n.held)
         )
           continue;
-        const near = n.held ? 1 : depthScale(Math.max(0, (n.t - time) / speed));
+        const near = depthScale(Math.max(0, (n.t - time) / speed));
         const far = depthScale(Math.min(1, (n.t + n.len - time) / speed));
         const tail = this.ribbons.take(),
           v = tail.vertices,
@@ -212,6 +213,7 @@ export class Notes {
           tail.geometry.getBuffer("aPosition").update();
         tail.tint = COLORS[n.lane];
         tail.alpha = n.held ? 1 : 2 / 3;
+        if (n.held) effects.sustain(n.lane, f);
       }
       const pulse = 0.5 + 0.5 * Math.sin(f.nowMs / 120);
       for (let i = end - 1; i >= first; i--) {

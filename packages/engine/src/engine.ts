@@ -268,10 +268,7 @@ export class Engine {
     // Expired tails still contribute to the anchored score until the next
     // checkpoint. Only their renderer-facing held state changes here.
     for (const note of this.sustains) {
-      if (note?.held && note.t + note.len <= t) {
-        note.held = false;
-        note.sustainCompleted = true;
-      }
+      if (note && note.t + note.len <= t) note.held = false;
     }
   }
 

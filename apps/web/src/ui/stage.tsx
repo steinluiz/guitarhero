@@ -27,11 +27,11 @@ export function Stage({
     let disposed = false;
     let runtime: Runtime | undefined;
     let removeHarness: (() => void) | undefined;
-    let removeUnlock: (() => void) | undefined;
     let missSounds: MissSounds | undefined;
     async function initialize(host: HTMLDivElement) {
-      const { createHighway, HighwayUnsupportedError, feedbackConfig } =
-        await import("@gh/highway");
+      const { createHighway, HighwayUnsupportedError } = await import(
+        "@gh/highway"
+      );
       if (disposed) return;
       const template = document.createElement("canvas");
       template.id = "highway";
@@ -69,26 +69,12 @@ export function Stage({
           return muted ? 0 : volume;
         });
         missSounds = sounds;
-        const unlock = () => {
-          if (feedbackConfig.hitSoundVolume > 0) sounds.unlockHit();
-        };
-        window.addEventListener("keydown", unlock);
-        window.addEventListener("pointerdown", unlock);
-        removeUnlock = () => {
-          window.removeEventListener("keydown", unlock);
-          window.removeEventListener("pointerdown", unlock);
-        };
-
         runtime = {
           audio,
           game: new GameSession({
             audio,
             highway,
             canvas,
-            onHit: () => {
-              if (feedbackConfig.hitSoundVolume > 0 && !getSettings().muted)
-                sounds.playHit(feedbackConfig.hitSoundVolume);
-            },
             onOverstrum: () => sounds.play(),
           }),
         };
@@ -108,7 +94,6 @@ export function Stage({
           );
         }
       } catch (error) {
-        removeUnlock?.();
         missSounds?.destroy();
         audio?.destroy();
         highway.destroy();
@@ -123,7 +108,6 @@ export function Stage({
     return () => {
       disposed = true;
       removeHarness?.();
-      removeUnlock?.();
       runtime?.game.destroy();
       missSounds?.destroy();
       host.replaceChildren();
