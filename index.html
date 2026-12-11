@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/assets/icon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <title>Palco — MVP</title>
+  </head>
+  <body>
+    <div class="layout">
+      <section class="stage">
+        <canvas id="highway"></canvas>
+
+        <div id="menu" class="overlay">
+          <div class="panel menu">
+            <div class="tabs">
+              <button data-tab="menu" class="active">Solo</button>
+              <button data-tab="mp" class="">Multiplayer</button>
+            </div>
+            <nav class="songlist">
+              <h2>Músicas</h2>
+              <ul id="songList"></ul>
+            </nav>
+
+            <div class="details">
+              <div class="song">
+                <div id="cover" class="cover"></div>
+                <div>
+                  <h1 id="songTitle"></h1>
+                  <p id="songMeta" class="muted"></p>
+                </div>
+              </div>
+
+              <label id="videoField" class="field">
+                <span>Link do YouTube</span>
+                <input id="videoUrl" type="text" spellcheck="false" placeholder="https://www.youtube.com/watch?v=…" />
+              </label>
+
+              <div class="field">
+                <span>Dificuldade</span>
+                <div id="difficulties" class="segmented"></div>
+              </div>
+
+              <div class="field">
+                <span>Chart</span>
+                <div id="sources" class="segmented">
+                  <button data-source="official">Oficial</button>
+                  <button data-source="recorded">Gravado por mim</button>
+                  <button data-source="imported">Importado</button>
+                </div>
+                <p id="sourceHint" class="hint"></p>
+              </div>
+
+              <div class="row">
+                <label id="offsetField" class="field grow">
+                  <span>Offset <b id="offsetLabel"></b></span>
+                  <input id="offset" type="range" min="-5000" max="15000" step="10" />
+                </label>
+                <label class="field grow">
+                  <span>Velocidade <b id="speedLabel"></b></span>
+                  <input id="speed" type="range" min="0.5" max="2.5" step="0.1" />
+                </label>
+              </div>
+
+              <div class="actions">
+                <button id="play" class="primary">Jogar</button>
+                <button id="record">Gravar chart</button>
+                <label class="button">
+                  Importar chart
+                  <input id="importFile" type="file" accept=".mid,.midi,.chart,.json" hidden />
+                </label>
+                <button id="export">Exportar</button>
+              </div>
+              <p id="status" class="hint"></p>
+            </div>
+          </div>
+        </div>
+
+        <div id="mp" class="overlay hidden">
+          <div class="panel menu">
+            <div class="tabs">
+              <button data-tab="menu" class="">Solo</button>
+              <button data-tab="mp" class="active">Multiplayer</button>
+            </div>
+            <div id="mpJoin" class="span details narrow">
+              <div>
+                <h1>Jogar com amigos</h1>
+                <p class="muted">Crie uma sala, mande o link e escolham juntos a música.</p>
+              </div>
+              <label class="field">
+                <span>Seu nome</span>
+                <input id="mpName" type="text" maxlength="20" spellcheck="false" placeholder="Como te chamam" />
+              </label>
+              <button id="mpCreate" class="primary">Criar sala</button>
+              <div class="divider"><span>ou entre numa sala</span></div>
+              <div class="joinrow">
+                <input id="mpCode" type="text" maxlength="4" spellcheck="false" placeholder="CÓDIGO" />
+                <button id="mpJoinBtn">Entrar</button>
+              </div>
+              <p id="mpJoinStatus" class="hint"></p>
+            </div>
+
+            <div id="mpRoom" class="span room" hidden>
+              <aside class="songlist">
+                <h2>Sala</h2>
+                <div class="roomcode" id="mpRoomCode"></div>
+                <button id="mpCopy">Copiar convite</button>
+                <h2 class="spaced">Jogadores</h2>
+                <ul id="mpPlayers" class="players"></ul>
+                <button id="mpLeave" class="ghost">Sair da sala</button>
+              </aside>
+              <div class="details">
+                <div class="field">
+                  <span>Música</span>
+                  <div id="mpSongArea"></div>
+                </div>
+                <div class="field">
+                  <span>Dificuldade</span>
+                  <div id="mpDiffs" class="segmented"></div>
+                </div>
+                <div class="actions">
+                  <button id="mpReady" class="primary">Estou pronto</button>
+                  <button id="mpStart" class="primary">Começar partida</button>
+                </div>
+                <p id="mpStatus" class="hint"></p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="mpResults" class="overlay hidden">
+          <div class="panel small">
+            <h2 id="mpResultsTitle">Resultado</h2>
+            <ol id="mpRanking" class="ranking"></ol>
+            <p id="mpResultsHint" class="hint"></p>
+            <div class="actions column">
+              <button id="mpBack" class="primary">Voltar para a sala</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="pause" class="overlay hidden">
+          <div class="panel small">
+            <h2>Pausado</h2>
+            <div class="actions column">
+              <button id="resume" class="primary">Continuar</button>
+              <button id="quit">Sair</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="results" class="overlay hidden">
+          <div class="panel small">
+            <h2 id="resultsTitle">Resultado</h2>
+            <div id="resultsBody"></div>
+            <div class="actions column">
+              <button id="again" class="primary">Jogar de novo</button>
+              <button id="backToMenu">Menu</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="side">
+        <div class="video"><div id="yt"></div></div>
+        <div class="card volume">
+          <button id="muteBtn" class="icon" title="Silenciar (M)" aria-label="Silenciar">🔊</button>
+          <input id="volume" type="range" min="0" max="100" step="1" aria-label="Volume" />
+          <b id="volumeLabel"></b>
+        </div>
+        <div class="card">
+          <h3>Controles</h3>
+          <ul class="keys">
+            <li><kbd>A</kbd><kbd>S</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd> teclas (ou 1–5)</li>
+            <li><kbd>−</kbd><kbd>+</kbd> volume · <kbd>M</kbd> silenciar</li>
+            <li><kbd>Espaço</kbd> usar o poder (com 50% ou mais)</li>
+            <li><kbd>Esc</kbd> pausar (no multiplayer: sair)</li>
+            <li><kbd>↑</kbd><kbd>↓</kbd> <kbd>PgUp</kbd><kbd>PgDn</kbd> ajustam o offset (só em “Outra música”)</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Sobre o offset</h3>
+          <p class="muted">
+            Cada música da lista já vem sincronizada com o vídeo dela. O offset só aparece em
+            “Outra música”, quando é você que está montando o chart: se as notas chegam antes do som,
+            aumente; se chegam depois, diminua.
+          </p>
+        </div>
+      </aside>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
