@@ -1,10 +1,8 @@
 import {
-  CanvasRenderer,
   isWebGLSupported,
   isWebGPUSupported,
   type Renderer,
   WebGLRenderer,
-  WebGPURenderer,
 } from "pixi.js";
 
 export class HighwayUnsupportedError extends Error {
@@ -28,12 +26,14 @@ export async function selectRenderer(
     try {
       if (backend === "webgl" && !isWebGLSupported()) continue;
       if (backend === "webgpu" && !(await isWebGPUSupported())) continue;
-      renderer =
+      // Keep fallback implementations out of the default WebGL download.
+      const Backend =
         backend === "webgl"
-          ? new WebGLRenderer()
+          ? WebGLRenderer
           : backend === "webgpu"
-            ? new WebGPURenderer()
-            : new CanvasRenderer();
+            ? (await import("./backends/webgpu.ts")).WebGPURenderer
+            : (await import("./backends/canvas.ts")).CanvasRenderer;
+      renderer = new Backend();
       await renderer.init({
         canvas,
         resolution,
