@@ -36,7 +36,10 @@ test("the strike line, horizon and lane centers use the legacy perspective at bo
 
 test("pooled views survive an empty frame, shrink, and grow without being recreated", () => {
   let created = 0;
-  const pool = new DisplayPool(() => ({ id: ++created, visible: true }));
+  const pool = new DisplayPool<{ id: number; visible: boolean }>(() => ({
+    id: ++created,
+    visible: true,
+  }));
   pool.reserve(3);
   const a = pool.take(),
     b = pool.take(),
