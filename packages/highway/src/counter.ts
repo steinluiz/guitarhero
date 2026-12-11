@@ -13,7 +13,7 @@ export const HUD_FONT = "Inter, system-ui, sans-serif";
 
 // A changing BitmapText rebuilds its internal Graphics and glyph layout. Bake
 // the eleven numeric glyphs once, then only move sprites and swap atlas frames.
-function numericAtlas(size: number, weight: string) {
+export function numericAtlas(size: number, weight: string) {
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new HighwayUnsupportedError();
@@ -53,7 +53,8 @@ export class Counter extends Container {
   private readonly suffix: Text;
   private readonly atlas;
   private readonly grouped: boolean;
-  private readonly centered: boolean;
+  private readonly align: "center" | "left" | "right";
+  private readonly ownsAtlas: boolean;
   private value = -1;
 
   constructor(
@@ -62,12 +63,14 @@ export class Counter extends Container {
     prefix = "",
     suffix = "",
     grouped = false,
-    centered = true,
+    align: "center" | "left" | "right" = "center",
+    atlas?: ReturnType<typeof numericAtlas>,
   ) {
     super();
     this.grouped = grouped;
-    this.centered = centered;
-    this.atlas = numericAtlas(size, weight);
+    this.align = align;
+    this.ownsAtlas = !atlas;
+    this.atlas = atlas ?? numericAtlas(size, weight);
     const style = {
       fontFamily: HUD_FONT,
       fontWeight: weight,
@@ -120,13 +123,16 @@ export class Counter extends Container {
     for (let i = points; i < this.separators.length; i++)
       itemAt(this.separators, i).visible = false;
     this.prefix.x = left - (this.prefix.visible ? this.prefix.width : 0);
-    this.pivot.x = this.centered
-      ? (this.prefix.x + (this.suffix.visible ? this.suffix.width : 0)) / 2
-      : this.prefix.x;
+    this.pivot.x =
+      this.align === "center"
+        ? (this.prefix.x + (this.suffix.visible ? this.suffix.width : 0)) / 2
+        : this.align === "left"
+          ? this.prefix.x
+          : 0;
   }
 
   override destroy(options?: DestroyOptions) {
     super.destroy(options);
-    this.atlas.destroy();
+    if (this.ownsAtlas) this.atlas.destroy();
   }
 }

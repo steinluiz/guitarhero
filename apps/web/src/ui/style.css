@@ -48,6 +48,7 @@ body {
   background: rgba(0, 0, 0, 0.25);
 }
 
+.highway-host,
 #highway {
   width: 100%;
   height: 100%;
@@ -338,6 +339,24 @@ button.primary:hover:not(:disabled) {
   }
   .stage {
     height: 75vh;
+  }
+  .layout[data-playing="true"] {
+    grid-template-rows: auto minmax(
+        200px,
+        calc(100dvh - max(200px, (100vw - 32px) * 9 / 16) - 48px)
+      );
+  }
+  .layout[data-playing="true"] .side {
+    display: contents;
+  }
+  .layout[data-playing="true"] .video {
+    order: -1;
+  }
+  .layout[data-playing="true"] .stage {
+    height: auto;
+  }
+  .layout[data-playing="true"] .card {
+    order: 1;
   }
 }
 

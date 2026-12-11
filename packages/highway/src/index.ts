@@ -6,9 +6,12 @@ import { Projection } from "./layout.ts";
 import { Notes } from "./notes.ts";
 import { selectRenderer } from "./renderer.ts";
 import { Track } from "./track.ts";
-import type { CreateHighway } from "./types.ts";
+import type { Highway, HighwayOptions } from "./types.ts";
 
-export const createHighway: CreateHighway = async ({ canvas, maxDpr = 2 }) => {
+export const createHighway = async ({
+  canvas: template,
+  maxDpr = 2,
+}: HighwayOptions): Promise<Highway & { canvas: HTMLCanvasElement }> => {
   const resolution = () => Math.min(window.devicePixelRatio || 1, 2, maxDpr);
   // Use any Inter faces declared by the host before baking glyphs into atlases.
   await Promise.all(
@@ -16,7 +19,7 @@ export const createHighway: CreateHighway = async ({ canvas, maxDpr = 2 }) => {
       document.fonts.load(`${weight} 16px Inter`).catch(() => []),
     ),
   );
-  const renderer = await selectRenderer(canvas, resolution());
+  const { renderer, canvas } = await selectRenderer(template, resolution());
   const art = makeArt(),
     g = new Projection(),
     stage = new Container();
@@ -50,7 +53,22 @@ export const createHighway: CreateHighway = async ({ canvas, maxDpr = 2 }) => {
   }
   const bounds = canvas.getBoundingClientRect();
   resize(bounds.width, bounds.height);
+  let resolutionQuery: MediaQueryList;
+  function observeResolution() {
+    resolutionQuery = window.matchMedia(
+      `(resolution: ${window.devicePixelRatio}dppx)`,
+    );
+    resolutionQuery.addEventListener("change", onResolutionChange, {
+      once: true,
+    });
+  }
+  function onResolutionChange() {
+    resize(width, height);
+    observeResolution();
+  }
+  observeResolution();
   return {
+    canvas,
     resize,
     render(f) {
       const idle = f.phase === "idle" || f.phase === "ended";
@@ -68,6 +86,7 @@ export const createHighway: CreateHighway = async ({ canvas, maxDpr = 2 }) => {
     pushEvents: (events, now) => effects.push(events, now),
     pressLane: (lane, now) => effects.press(lane, now),
     destroy() {
+      resolutionQuery.removeEventListener("change", onResolutionChange);
       track.release();
       stage.destroy({ children: true });
       art.destroy();

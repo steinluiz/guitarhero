@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
-import { parseMidiFile } from "@gh/charts";
+import { DIFFICULTIES, parseChartFile, parseMidiFile } from "@gh/charts";
 import type { Browser, Page } from "playwright";
 import { SONGS } from "../../song-catalog.ts";
 import { ui } from "../src/i18n/pt-BR.ts";
+import { stubYouTube } from "./youtube.ts";
 
 const screenshots = new URL(
   "../../../docs/research/ui-screenshots/",
@@ -36,6 +37,7 @@ export async function runSuite(browser: Browser, base: string) {
     );
     const page = await context.newPage();
     page.setDefaultTimeout(18000);
+    page.setDefaultNavigationTimeout(60000);
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("console", (m) => {
       if (m.type() === "error" || /Divergência de pontuação/.test(m.text()))
@@ -67,8 +69,6 @@ export async function runSuite(browser: Browser, base: string) {
       true,
     );
     assert.equal(await page.locator("#offset").count(), 0);
-    const video = await page.locator(".video").boundingBox();
-    assert(video && Math.min(video.width, video.height) >= 200);
     await shot(page, "menu");
     await page.clock.pauseAt(new Date(epoch.getTime() + 60000));
     for (const song of SONGS) {
@@ -93,11 +93,13 @@ export async function runSuite(browser: Browser, base: string) {
       await page.clock.runFor(320);
       await phase(page, "playing");
       if (song === SONGS[0]) {
+        await page.locator("#volume").focus();
         await page.keyboard.press("Escape");
         await page.clock.runFor(270);
         await page.locator("#pause").waitFor();
         await page.clock.fastForward(1000);
-        await button(page, ui.resume).dispatchEvent("click");
+        await button(page, ui.resume).focus();
+        await page.keyboard.press("Space");
         await page.clock.fastForward(3100);
         await page.clock.runFor(320);
         await phase(page, "playing");
@@ -212,6 +214,15 @@ export async function runSuite(browser: Browser, base: string) {
     await phase(page, "playing");
     await page.keyboard.press("ArrowUp");
     await page.keyboard.press("PageUp");
+    await page.evaluate(() => {
+      const field = document.body.appendChild(document.createElement("input"));
+      field.id = "typing";
+      field.focus();
+    });
+    await page.keyboard.type("ask");
+    assert.equal(await page.locator("#typing").inputValue(), "ask");
+    await page.locator("#typing").evaluate((el) => el.remove());
+    await button(page, ui.muted).focus();
     await page.keyboard.press("a");
     await page.keyboard.down("s");
     await page.waitForTimeout(380);
@@ -240,6 +251,12 @@ export async function runSuite(browser: Browser, base: string) {
     });
     await page.getByText("Chart importado · 2 notas").waitFor();
     await button(page, ui.calibrate).click();
+    await button(page, ui.tap).focus();
+    await page.keyboard.press("Space");
+    await page.getByText(/^1 batidas/).waitFor();
+    await button(page, ui.tapVisual).focus();
+    await page.keyboard.press("Space");
+    assert.equal(await page.getByText(/batidas · variação/).count(), 0);
     for (let i = 0; i < 9; i++) {
       await page.evaluate((i) => {
         for (const [type, ts] of [
@@ -279,15 +296,31 @@ export async function runSuite(browser: Browser, base: string) {
       const file = await Bun.file(
         new URL(fixture, import.meta.url),
       ).arrayBuffer();
+      // Establish a fresh success state even when two files have identical MIDI contents.
+      await page.locator('#sources [data-source="official"]').click();
       await page.locator("#importFile").setInputFiles({
         name: `test.${extension}`,
         mimeType: "application/octet-stream",
         buffer: Buffer.from(file),
       });
       await page.locator('#sources [data-source="imported"].active').waitFor();
-      assert.match(
-        (await page.locator("#status").textContent()) ?? "",
-        /Importado:/,
+      const parsed =
+        extension === "chart"
+          ? parseChartFile(new TextDecoder().decode(file))
+          : parseMidiFile(file);
+      const available = DIFFICULTIES.filter(({ id }) => parsed.charts[id]);
+      assert.equal(
+        await page.locator("#status").textContent(),
+        ui.imported(available.map(({ label }) => label)),
+      );
+      const selected = await page
+        .locator("#difficulties .active")
+        .getAttribute("data-diff");
+      const count = available.find(({ id }) => id === selected);
+      assert(count);
+      assert.equal(
+        await page.locator("#sourceHint").textContent(),
+        `${ui.from.imported} · ${ui.notes(parsed.charts[count.id]?.notes.length ?? 0)}`,
       );
     }
     await done(page);
@@ -304,6 +337,18 @@ export async function runSuite(browser: Browser, base: string) {
     for (const page of [host, guest]) {
       await page.context().addInitScript(
         ({ notes, codes }) => {
+          const fill = CanvasRenderingContext2D.prototype.fillText;
+          CanvasRenderingContext2D.prototype.fillText = function (
+            text,
+            ...args
+          ) {
+            if (
+              /^[0-9.]+$/.test(text) &&
+              Number(text.replaceAll(".", "")) >= 50
+            )
+              document.documentElement.dataset.rasterizedScore = text;
+            return fill.call(this, text, ...args);
+          };
           let origin = 0,
             next = notes.length;
           window.addEventListener("gh:fake-play", (event) => {
@@ -359,6 +404,9 @@ export async function runSuite(browser: Browser, base: string) {
     await host.getByText("Chart importado · 13 notas").waitFor();
     await button(host, ui.multiplayer).click();
     await host.getByLabel(ui.name, { exact: true }).fill("Lia");
+    const hostSocket = host.waitForEvent("websocket", (ws) =>
+      ws.url().endsWith("/ws"),
+    );
     await button(host, ui.create).click();
     await host.locator(".roomcode").waitFor();
     const code = (await host.locator(".roomcode").textContent()) ?? "";
@@ -479,6 +527,11 @@ export async function runSuite(browser: Browser, base: string) {
         }),
       );
       assert.equal(official.get(name), local);
+      assert.equal(
+        await page.locator("html").getAttribute("data-rasterized-score"),
+        null,
+        "Score changes must reuse the numeric atlas",
+      );
       assert.equal(await page.locator(".ranking li").count(), 2);
       assert.equal(
         await page.locator(".ranking .you .score").textContent(),
@@ -489,6 +542,43 @@ export async function runSuite(browser: Browser, base: string) {
       "Multiplayer scores after guest reload",
       Object.fromEntries(official),
     );
+    await button(host, ui.backRoom).click();
+    await guest.locator("#mpRoom").waitFor();
+    await button(guest, ui.ready).click();
+    await button(host, ui.start).click();
+    await Promise.all([phase(host, "playing"), phase(guest, "playing")]);
+    host.once("dialog", (dialog) => dialog.accept());
+    await host.keyboard.press("Escape");
+    await button(host, ui.backRoom).click();
+    await button(host, ui.solo).click();
+    await host.locator("#play").click();
+    await phase(host, "playing");
+    const hostResults = (await hostSocket).waitForEvent("framereceived", {
+      predicate: ({ payload }) =>
+        String(payload).startsWith("{") &&
+        JSON.parse(String(payload)).type === "results",
+    });
+    guest.once("dialog", (dialog) => dialog.accept());
+    await guest.keyboard.press("Escape");
+    await guest.waitForFunction(
+      () => document.querySelector("#mpResults .hint")?.textContent === "",
+    );
+    await hostResults;
+    await host.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        ),
+    );
+    await host.keyboard.press("Escape");
+    await host.locator("#pause").waitFor();
+    await button(host, ui.quit).click();
+    await button(host, ui.multiplayer).click();
+    assert.equal(await host.locator(".ranking li").count(), 2);
+    assert.deepEqual(await host.locator(".ranking small").allTextContents(), [
+      ui.left,
+      ui.left,
+    ]);
     await button(host, ui.backRoom).click();
     await guest.locator("#mpRoom").waitFor();
     await button(guest, ui.leave).click();
@@ -507,13 +597,33 @@ export async function runSuite(browser: Browser, base: string) {
           HTMLCanvasElement.prototype.getContext,
           {
             apply(target, canvas, args) {
-              if (canvas.id === "highway" && (unsupported || args[0] !== "2d"))
-                return null;
+              if (canvas.id === "highway") {
+                if (unsupported) return null;
+                if (args[0].includes("webgl")) {
+                  const gl = Reflect.apply(target, canvas, args);
+                  if (gl) {
+                    canvas.addEventListener(
+                      "webglcontextlost",
+                      () => {
+                        document.documentElement.dataset.released = "true";
+                      },
+                      { once: true },
+                    );
+                    document.documentElement.dataset.acquired = "true";
+                    gl.getContextAttributes = () => {
+                      throw new Error("Failed after WebGL acquisition");
+                    };
+                  }
+                  return gl;
+                }
+              }
               return Reflect.apply(target, canvas, args);
             },
           },
         );
       }, unsupported);
+      const epoch = new Date("2025-01-01");
+      await page.clock.install({ time: epoch });
       await page.goto(url);
       if (unsupported) {
         await page.getByRole("alert").waitFor();
@@ -530,6 +640,72 @@ export async function runSuite(browser: Browser, base: string) {
               (canvas) => !!(canvas as HTMLCanvasElement).getContext("2d"),
             ),
         );
+        assert.equal(
+          await page.locator("html").getAttribute("data-acquired"),
+          "true",
+        );
+        await page.waitForFunction(
+          () => document.documentElement.dataset.released === "true",
+        );
+        await page.locator('#songList [data-song="custom"]').click();
+        await page.locator("#videoUrl").fill("gGdGFtwCNBE");
+        await page.locator("#importFile").setInputFiles({
+          name: "sustain.json",
+          mimeType: "application/json",
+          buffer: Buffer.from(
+            JSON.stringify({
+              difficulty: "easy",
+              notes: [{ t: 1, lane: 0, len: 1 }],
+            }),
+          ),
+        });
+        await page.locator("#play:enabled").waitFor();
+        await page.clock.pauseAt(new Date(epoch.getTime() + 60000));
+        await page.locator("#play").dispatchEvent("click");
+        await page.clock.runFor(64);
+        await page.clock.fastForward(3100);
+        await page.clock.runFor(128);
+        const remaining = await page.evaluate(
+          () =>
+            1000 -
+            performance.now() +
+            Number(document.documentElement.dataset.mediaOrigin),
+        );
+        await page.clock.fastForward(remaining);
+        // Inspect the green ribbon halfway between its projected endpoints.
+        const green = await page.locator("canvas#highway").evaluate((el) => {
+          const c = el as HTMLCanvasElement;
+          const h = c.height,
+            w = c.width;
+          const ctx = c.getContext("2d");
+          if (!ctx) throw Error("Canvas renderer missing");
+          const scale = 0.75;
+          const x = w / 2 - 0.8 * Math.min(w * 0.3, h * 0.42) * scale;
+          const y = h * 0.86 - ((h * 0.8) / (1 - 1 / 3.4)) * (1 - scale);
+          return Array.from(ctx.getImageData(x, y, 1, 1).data);
+        });
+        assert(
+          (green[1] ?? 0) > 60 && (green[1] ?? 0) > 2 * (green[0] ?? 255),
+          JSON.stringify(green),
+        );
+        for (const [type, advance] of [
+          ["keydown", 1000],
+          ["keyup", 4000],
+        ] as const) {
+          await page.evaluate((type) => {
+            const e = new KeyboardEvent(type, { code: "KeyA", bubbles: true });
+            Object.defineProperty(e, "timeStamp", { value: performance.now() });
+            window.dispatchEvent(e);
+          }, type);
+          await page.clock.runFor(32);
+          await page.clock.fastForward(advance - 32);
+        }
+        await page.locator("#results").waitFor();
+        assert.equal(
+          await page.locator("#results .stats b").nth(2).textContent(),
+          "1",
+        );
+        assert(Number(await page.locator("#results .big").textContent()) > 50);
       }
       await done(page);
     }
@@ -537,6 +713,164 @@ export async function runSuite(browser: Browser, base: string) {
       "WebGL unavailable: Canvas fallback and unsupported-renderer error passed",
     );
   }
+  async function mobilePlayer() {
+    for (const width of [320, 390]) {
+      const page = await newPage();
+      await page.setViewportSize({ width, height: 844 });
+      await stubYouTube(page);
+      await page.addInitScript(() => {
+        // CDP changes devicePixelRatio but headless Chromium does not send the
+        // display-change notification. Deliver it to the registered query.
+        const addListener = HTMLCanvasElement.prototype.addEventListener;
+        HTMLCanvasElement.prototype.addEventListener = function (
+          type: string,
+          listener: EventListenerOrEventListenerObject,
+          options?: boolean | AddEventListenerOptions,
+        ) {
+          if (type === "click" && this.id === "highway") {
+            const data = document.documentElement.dataset;
+            data.sessionCount = String(Number(data.sessionCount ?? 0) + 1);
+          }
+          return addListener.call(this, type, listener, options);
+        };
+        const match = window.matchMedia.bind(window);
+        window.matchMedia = (query) => {
+          const list = match(query);
+          if (query.startsWith("(resolution:"))
+            window.addEventListener(
+              "test:dpr",
+              () => list.dispatchEvent(new Event("change")),
+              { once: true },
+            );
+          return list;
+        };
+        const get = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = new Proxy(get, {
+          apply(target, canvas, args) {
+            if (canvas.id === "highway" && args[0] === "webgl2") {
+              const d = document.documentElement.dataset;
+              d.rendererCount = String(Number(d.rendererCount ?? 0) + 1);
+            }
+            return Reflect.apply(target, canvas, args);
+          },
+        });
+      });
+      await page.goto(base);
+      await page.locator("#play").click();
+      await phase(page, "playing");
+      const iframe = page.locator("iframe#yt");
+      const box = await iframe.boundingBox();
+      assert(await iframe.isVisible());
+      assert(
+        box &&
+          box.width >= 200 &&
+          box.height >= 200 &&
+          box.y + box.height > 0 &&
+          box.y < 844,
+        JSON.stringify(box),
+      );
+      assert.equal(
+        await page.locator("html").getAttribute("data-player-count"),
+        "1",
+      );
+      assert.equal(
+        await page.locator("html").getAttribute("data-renderer-count"),
+        "1",
+      );
+      assert.equal(
+        await page.locator("html").getAttribute("data-session-count"),
+        "1",
+      );
+      const cdp = await page.context().newCDPSession(page);
+      for (const ratio of [2, 1]) {
+        await cdp.send("Emulation.setDeviceMetricsOverride", {
+          width,
+          height: 844,
+          deviceScaleFactor: ratio,
+          mobile: false,
+        });
+        await page.evaluate(() => window.dispatchEvent(new Event("test:dpr")));
+        await page.waitForFunction((ratio) => {
+          const c = document.querySelector<HTMLCanvasElement>("#highway");
+          return c && c.width === Math.round(c.clientWidth * ratio);
+        }, ratio);
+      }
+      await done(page);
+    }
+  }
+  async function selectionAndPreview() {
+    const page = await newPage();
+    await stubYouTube(page, true);
+    await page.goto(base);
+    await page.locator("iframe#yt").waitFor();
+    await page.locator('#difficulties [data-diff="expert"]').click();
+    await page.locator("#play").click();
+    await page.locator('#difficulties [data-diff="easy"]').click();
+    await page.evaluate(() => window.dispatchEvent(new Event("test:ready")));
+    // Let the pending promise and its React commit complete.
+    await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        ),
+    );
+    assert(await page.locator("#menu").isVisible());
+    await page.locator("#play").click();
+    await phase(page, "playing");
+    const title = SONGS[0]?.title;
+    await page.evaluate(async () => {
+      // Another settings consumer can update the selection during play.
+      const moduleUrl = "/src/ui/library.ts";
+      const { updateSettings } = await import(moduleUrl);
+      updateSettings({ difficulty: "expert", songId: "scar-tissue" });
+      window.dispatchEvent(new Event("test:video-end"));
+    });
+    await page.locator("#results").waitFor();
+    assert.equal(
+      await page.locator("#results h2").textContent(),
+      `${title} · Fácil`,
+    );
+    await button(page, ui.menu).click();
+    await button(page, ui.multiplayer).click();
+    await page.getByLabel(ui.name, { exact: true }).fill("Lia");
+    await button(page, ui.create).click();
+    await page.evaluate(() => {
+      document.documentElement.dataset.rejectCue = "gGdGFtwCNBE";
+    });
+    await page.locator('.songpick [data-song="mr-brightside"]').click();
+    await page
+      .locator("#mpStatus.error")
+      .filter({ hasText: "Falha ao carregar o vídeo." })
+      .waitFor();
+    assert(await button(page, ui.start).isDisabled());
+    await page.locator('.songpick [data-song="toxicity"]').click();
+    await page.getByText(ui.inviteOthers).waitFor();
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("test:video-error")),
+    );
+    await page.locator("#mpStatus.error").waitFor();
+    assert(await button(page, ui.start).isDisabled());
+    await button(page, ui.solo).click();
+    assert.equal(await page.locator("#status").textContent(), "");
+    await page.evaluate(() =>
+      window.dispatchEvent(
+        new CustomEvent("test:video-error", { detail: "iywaBOMvYLI" }),
+      ),
+    );
+    assert.equal(await page.locator("#status").textContent(), "");
+    await page.locator("#play").click();
+    await phase(page, "playing");
+    await page.evaluate(() =>
+      window.dispatchEvent(
+        new CustomEvent("test:video-error", { detail: "iywaBOMvYLI" }),
+      ),
+    );
+    await page.keyboard.press("Escape");
+    await page.locator("#pause").waitFor();
+    await done(page);
+  }
+  await selectionAndPreview();
+  await mobilePlayer();
   await recording();
   await multiplayer();
   await rendererFallback();

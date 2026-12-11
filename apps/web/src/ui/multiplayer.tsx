@@ -1,5 +1,5 @@
 import type { PlayerResult, PlayerScore, RoomState } from "@gh/protocol";
-import { useEffect, useState } from "react";
+import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
 import { SONGS } from "../../../song-catalog.ts";
 import { errorText, inviteStatus, scoreText, ui } from "../i18n/pt-BR.ts";
 import {
@@ -16,11 +16,13 @@ import {
   updateSettings,
 } from "./library.ts";
 import { Difficulties, Hint, SongLabel, type Status } from "./menu.tsx";
+import { rankingDetail } from "./results.tsx";
 import type { Runtime } from "./stage.tsx";
 
 export type Screen =
   | "menu"
   | "mp"
+  | "mpPlaying"
   | "playing"
   | "results"
   | "mpResults"
@@ -37,7 +39,7 @@ const updateUrl = (code: string | null) => {
 
 export function useMultiplayer(
   runtime: Runtime | null,
-  show: (s: Screen) => void,
+  show: Dispatch<SetStateAction<Screen>>,
 ) {
   const [net] = useState(() => new NetClient({ name: getSettings().mpName }));
   const [room, setRoom] = useState<RoomState | null>(null);
@@ -45,6 +47,10 @@ export function useMultiplayer(
     message: invitation ? inviteStatus(invitation) : "",
   });
   const [code, setCode] = useState(invitation ?? "");
+  const [loadFailure, setLoadFailure] = useState<{
+    video: string;
+    message: string;
+  } | null>(null);
   const [results, setResults] = useState<PlayerResult[]>([]);
   const [live, setLive] = useState<PlayerScore[]>([]);
   const [local, setLocal] = useState<PlayerResult | null>(null);
@@ -59,6 +65,7 @@ export function useMultiplayer(
         show("mp");
       }
       inRoom = true;
+      setLoadFailure((f) => (f?.video === next.song?.videoId ? f : null));
       setRoom(next);
       if (next.state === "lobby") setStatus({ message: "" });
     }
@@ -89,6 +96,8 @@ export function useMultiplayer(
         show("mpResults");
       },
       onError(message) {
+        const video = net.room?.song?.videoId;
+        if (video) setLoadFailure({ video, message });
         setStatus({ message, error: true });
         show("mp");
       },
@@ -98,7 +107,7 @@ export function useMultiplayer(
       setResults([]);
       setLive([]);
       setLocal(null);
-      show("playing");
+      show("mpPlaying");
     }
     const off = [
       net.on("welcome", () => {
@@ -112,7 +121,7 @@ export function useMultiplayer(
         openRoom(room);
         if (room.state === "lobby" && ranking) {
           ranking = false;
-          show("mp");
+          show((s) => (s === "mpResults" ? "mp" : s));
         }
       }),
       net.on("load", begin),
@@ -121,7 +130,7 @@ export function useMultiplayer(
         const finished = room.players.find((p) => p.id === net.id)?.finished;
         if (room.state === "results" || finished) {
           ranking = true;
-          show("mpResults");
+          show((s) => (s === "playing" || s === "results" ? s : "mpResults"));
         } else if (room.state !== "lobby") begin();
         else show("mp");
       }),
@@ -131,7 +140,7 @@ export function useMultiplayer(
       net.on("results", ({ players }) => {
         ranking = true;
         setResults(players);
-        show("mpResults");
+        show((s) => (s === "mp" || s === "mpPlaying" ? "mpResults" : s));
       }),
       net.on("error", ({ message }) => setStatus({ message, error: true })),
       net.on("disconnect", () =>
@@ -183,6 +192,7 @@ export function useMultiplayer(
     code,
     setCode,
     results,
+    loadFailure,
     local,
     live,
     enter,
@@ -194,9 +204,11 @@ type Multiplayer = ReturnType<typeof useMultiplayer>;
 export function Lobby({
   mp,
   library,
+  previewError,
   name,
 }: {
   mp: Multiplayer;
+  previewError: string;
   library: Library;
   name: string;
 }) {
@@ -264,6 +276,11 @@ export function Lobby({
   const self = room.players.find((p) => p.id === net.id);
   const others = room.players.filter((p) => p.id !== room.hostId);
   const busy = room.state === "playing" || room.state === "loading";
+  const loadError =
+    previewError ||
+    (mp.loadFailure?.video === room.song?.videoId
+      ? mp.loadFailure?.message
+      : "");
   const waiting = others.some((p) => !p.ready);
   const hint = busy
     ? ui.busy
@@ -370,7 +387,7 @@ export function Lobby({
             <button
               type="button"
               className="primary"
-              disabled={busy || !room.song || waiting}
+              disabled={busy || !room.song || waiting || !!loadError}
               onClick={() => net.send({ type: "start" })}
             >
               {ui.start}
@@ -379,7 +396,7 @@ export function Lobby({
             <button
               type="button"
               className={self?.ready ? "primary active" : "primary"}
-              disabled={busy || !room.song}
+              disabled={busy || !room.song || !!loadError}
               onClick={() => net.send({ type: "ready", ready: !self?.ready })}
             >
               {self?.ready ? ui.isReady : ui.ready}
@@ -388,7 +405,13 @@ export function Lobby({
         </div>
         <Hint
           id="mpStatus"
-          status={status.message ? status : { message: hint }}
+          status={
+            loadError
+              ? { message: loadError, error: true }
+              : status.message
+                ? status
+                : { message: hint }
+          }
         />
       </div>
     </div>
@@ -408,12 +431,7 @@ export function Ranking({ mp, back }: { mp: Multiplayer; back: () => void }) {
         id: p.id,
         name: p.name,
         score: final?.stats.score ?? live?.score ?? 0,
-        detail:
-          final?.quit || live?.quit
-            ? ui.left
-            : final
-              ? ui.rankDetail(final.stats.accuracy, final.stats.maxCombo)
-              : ui.playing,
+        detail: rankingDetail(p.finished, live, final),
       };
     })
     .sort((a, b) => b.score - a.score);

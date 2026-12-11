@@ -72,6 +72,8 @@ export interface HighwayOptions {
 }
 
 export interface Highway {
+  /** Active canvas when the renderer supplies one, including after backend fallback. */
+  readonly canvas?: HTMLCanvasElement;
   /** CSS-pixel size of the canvas; the renderer applies min(devicePixelRatio, maxDpr). */
   resize(width: number, height: number): void;
   render(frame: HighwayFrame): void;

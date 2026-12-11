@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { SONGS } from "../../../song-catalog.ts";
 import type { AudioSource } from "../audio/index.ts";
 import { errorText, ui } from "../i18n/pt-BR.ts";
+import { isKeyboardControl } from "../input/keyboard.ts";
 import type { Settings } from "../storage/index.ts";
 import { loadOfficial, updateSettings } from "./library.ts";
 
@@ -65,6 +66,7 @@ export function Calibration({
   const [samples, setSamples] = useState<number[]>([]);
   const [coarse, setCoarse] = useState(false);
   const [error, setError] = useState("");
+  const tapButton = useRef<HTMLButtonElement>(null);
   const marker = useRef<HTMLSpanElement>(null);
   const clock = useRef<
     (ts: number) => { delta: number; period: number } | null
@@ -150,14 +152,17 @@ export function Calibration({
     else setAudioOffset(result.offset);
   }
   useEffect(() => {
+    const capturesSpace = (e: KeyboardEvent) =>
+      e.code === "Space" &&
+      (e.target === tapButton.current || !isKeyboardControl(e.target));
     const down = (e: KeyboardEvent) => {
-      if (e.code === "Space") {
+      if (capturesSpace(e)) {
         e.preventDefault();
         if (!e.repeat) tap(e.timeStamp);
       }
     };
     const up = (e: KeyboardEvent) => {
-      if (e.code === "Space") edge(e.timeStamp);
+      if (capturesSpace(e)) edge(e.timeStamp);
     };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
@@ -199,6 +204,7 @@ export function Calibration({
         </div>
         <button
           type="button"
+          ref={tapButton}
           onPointerDown={(e) => tap(e.timeStamp)}
           onPointerUp={(e) => edge(e.timeStamp)}
           onClick={(e) => {

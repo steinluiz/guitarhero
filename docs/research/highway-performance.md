@@ -142,3 +142,22 @@ Serve the legacy checkout described above on port 5329 and the highway demo on p
 ```sh
 bun docs/research/scripts/highway-screenshots.mjs http://127.0.0.1:5329 http://127.0.0.1:5328 docs/research/highway-screenshots
 ```
+
+## Multiplayer score allocations
+
+The allocation probe advances the Mr. Brightside expert chart by 1/60 s per draw on a 480 × 320 WebGL2 canvas at DPR 1. Two visible player scores change on every frame. After 60 warm-up draws and an explicit GC, the probe samples 600 further draws in Chromium 160.0.8195.19 with PixiJS 8.23.0. CDP samples the JS heap every 1 KiB and includes collected objects. The table gives sampled bytes below each call stack divided by 600. Nested rows overlap. These are allocation estimates from one run per version, with no GPU-memory or frame-pacing measurement.
+
+| Sampled stack | Pixi Text scoreboard, B/draw | Numeric atlas scoreboard, B/draw |
+|---|---:|---:|
+| Entire highway draw | 6,938 | 3,793 |
+| Pixi GPU text update | 3,150 | 0 |
+| Render-group instruction rebuild, including text | 4,581 | 223 |
+| Root render-target push, including bind | 325 | 393 |
+| Global uniforms at render start, including bind | 267 | 416 |
+| Updating an existing batch element | 0 sampled | 93 |
+
+Each scoreboard row reuses its digit and separator sprites. All eight rows share the same 13 px glyph atlas and preserve right alignment and pt-BR grouping. Changes to a player's name or finish status still update the corresponding text label.
+
+The highway reuses the object passed to `renderer.render`. Inside Pixi, `RenderTargetSystem.renderStart` pushes a binding record onto its own stack for each root draw. `GlobalUniformSystem.bind` constructs global uniform data for the current transform. Moving notes and changing digit UVs also dirty batch elements. `Batcher.updateElement` repacks their quad attributes into the existing attribute buffer. The public renderer API exposes these operations as part of drawing the scene. The remaining samples also include projection math, property setters and scene updates in the highway itself.
+
+Run `bun docs/research/scripts/highway-allocations.mjs` from the repository root for the inclusive allocation stacks. The E2E multiplayer replay also checks that changing scores do not rasterize new numeric strings.

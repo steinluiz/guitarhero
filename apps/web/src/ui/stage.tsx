@@ -8,6 +8,10 @@ export interface Runtime {
   audio: AudioSource<string>;
 }
 
+// Only one stage is active. A replacement waits for any pending init to
+// finish cleaning up its canvas before it creates the next runtime.
+let initializing = Promise.resolve();
+
 export function Stage({
   onReady,
   onError,
@@ -15,18 +19,21 @@ export function Stage({
   onReady: (runtime: Runtime) => void;
   onError: (message: string) => void;
 }) {
-  const ref = useRef<HTMLCanvasElement>(null);
+  const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const canvas = ref.current;
-    if (!canvas) return;
+    const host = ref.current;
+    if (!host) return;
     let disposed = false;
     let runtime: Runtime | undefined;
     let removeHarness: (() => void) | undefined;
-    async function initialize(canvas: HTMLCanvasElement) {
+    async function initialize(host: HTMLDivElement) {
       const { createHighway, HighwayUnsupportedError } = await import(
         "@gh/highway"
       );
-      const highway = await createHighway({ canvas }).catch(
+      if (disposed) return;
+      const template = document.createElement("canvas");
+      template.id = "highway";
+      const highway = await createHighway({ canvas: template }).catch(
         (error: unknown) => {
           if (error instanceof HighwayUnsupportedError) {
             if (!disposed) onError(error.message);
@@ -40,6 +47,8 @@ export function Stage({
         highway.destroy();
         return;
       }
+      const { canvas } = highway;
+      host.appendChild(canvas);
       try {
         const fake =
           import.meta.env.DEV &&
@@ -72,16 +81,19 @@ export function Stage({
         throw error;
       }
     }
-    void initialize(canvas).catch(() => {
-      if (!disposed) onError(ui.noWebGL);
-    });
+    initializing = initializing
+      .then(() => (disposed ? undefined : initialize(host)))
+      .catch(() => {
+        if (!disposed) onError(ui.noWebGL);
+      });
     return () => {
       disposed = true;
       removeHarness?.();
       runtime?.game.destroy();
+      host.replaceChildren();
     };
   }, [onReady, onError]);
-  return <canvas id="highway" ref={ref} />;
+  return <div className="highway-host" ref={ref} />;
 }
 
 /** Only this leaf subscribes to the session's 250 ms snapshots. */

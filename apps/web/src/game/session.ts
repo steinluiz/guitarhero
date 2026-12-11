@@ -497,6 +497,10 @@ export class GameSession {
   private readonly control = (event: Event): void => {
     const key = event as KeyboardEvent;
     if (
+      !(
+        key.code === "Escape" &&
+        (key.target as Element | null)?.matches?.('input[type="range"]')
+      ) &&
       (key.target as Element | null)?.matches?.(
         "input, textarea, select, [contenteditable=true]",
       )
