@@ -1,3 +1,5 @@
+// Optional legacy display data: HighwayFrame.waiting shows video buffering during play.
+// ScoreboardEntry.quit and .finished append the original multiplayer status markers.
 // Contract between the browser runtime (apps/web/src/game) and the Pixi renderer.
 // The runtime builds one HighwayFrame per rAF and calls highway.render(frame).
 // The renderer only reads; it never mutates engine state. Fields may be added
@@ -25,6 +27,9 @@ export interface ScoreboardEntry {
   readonly name: string;
   readonly score: number;
   readonly you: boolean;
+  /** Optional multiplayer status shown in the legacy scoreboard. */
+  readonly finished?: boolean;
+  readonly quit?: boolean;
 }
 
 export interface HighwayFrame {
@@ -56,6 +61,8 @@ export interface HighwayFrame {
   /** Record mode: number of recorded notes for "GRAVANDO · N notas". */
   readonly recordedCount: number;
   readonly scoreboard: readonly ScoreboardEntry[] | null;
+  /** Optional loading/buffering hint supplied by the runtime. */
+  readonly waiting?: boolean;
 }
 
 export interface HighwayOptions {
