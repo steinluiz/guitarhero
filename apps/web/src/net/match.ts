@@ -4,6 +4,7 @@ import type { Match, RoomState, ScoresMessage } from "@gh/protocol";
 import { selectDifficulty } from "../../../chart-selection.ts";
 import { missingChart, reloadPage } from "../../../pt-BR.ts";
 import { SONGS } from "../../../song-catalog.ts";
+import { AudioSourceError } from "../audio/source.ts";
 import type { GameResult, GameSession } from "../game/index.ts";
 import { confirmQuit, errorText, matchLoadFailed } from "../i18n/pt-BR.ts";
 import type { NetClient, NetEvents } from "./client.ts";
@@ -46,6 +47,7 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
   const { client, game } = binding;
   let matchLoad: AbortController | null = null;
   let chartKey: string | null = null;
+  let matchVideoId: string | null = null;
   let room: RoomState | null = null;
   let scoreboard:
     | {
@@ -73,6 +75,7 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
     matchLoad?.abort();
     matchLoad = null;
     chartKey = null;
+    matchVideoId = null;
     go = null;
     resume = null;
     scoreboard = null;
@@ -107,7 +110,14 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
   }
 
   function playbackError(event: Event): void {
-    if (matchLoad && !localResult) fail((event as CustomEvent<Error>).detail);
+    const error = (event as CustomEvent<Error>).detail;
+    if (
+      error instanceof AudioSourceError &&
+      error.videoId &&
+      error.videoId !== matchVideoId
+    )
+      return;
+    if (matchLoad && !localResult) fail(error);
   }
   binding.audioEvents?.addEventListener("error", playbackError);
 
@@ -172,6 +182,7 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
     matchLoad?.abort();
     matchLoad = new AbortController();
     chartKey = match.chartId;
+    matchVideoId = match.song.videoId;
     void load(match, matchLoad);
   }
 

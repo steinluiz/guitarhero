@@ -1,5 +1,10 @@
 import { embedDenied, invalidVideo, playerError } from "../i18n/pt-BR.ts";
-import type { AudioSample, AudioSource, AudioState } from "./source.ts";
+import {
+  type AudioSample,
+  type AudioSource,
+  AudioSourceError,
+  type AudioState,
+} from "./source.ts";
 
 export interface YouTubePlayer {
   addEventListener(
@@ -17,6 +22,7 @@ export interface YouTubePlayer {
   getCurrentTime(): number;
   getPlaybackRate(): number;
   getPlayerState(): number;
+  getVideoData?(): { video_id?: string } | undefined;
   mute(): void;
   unMute(): void;
   setVolume(volume: number): void;
@@ -34,7 +40,7 @@ interface YouTubeApi {
       events: {
         onReady: (event: { target: YouTubePlayer }) => void;
         onStateChange: () => void;
-        onError: (event: { data: number }) => void;
+        onError: (event: { data: number; target: YouTubePlayer }) => void;
       };
     },
   ) => YouTubePlayer;
@@ -124,17 +130,40 @@ export class YouTubeSource implements AudioSource<string> {
 
   async load(input: string): Promise<void> {
     const id = parseVideoId(input);
-    if (!id) throw new Error(invalidVideo);
     if (this.destroyed) return;
-    this.creating ??= this.createPlayer(id).catch((error: unknown) => {
-      this.creating = null;
+    try {
+      if (!id) throw new AudioSourceError(invalidVideo);
+      this.creating ??= this.createPlayer(id).catch((error: unknown) => {
+        this.creating = null;
+        throw error;
+      });
+      await this.creating;
+      if (this.player && this.videoId !== id) {
+        const previous = this.videoId;
+        this.videoId = id;
+        try {
+          this.player.cueVideoById(id);
+        } catch (error) {
+          this.videoId = previous;
+          throw error;
+        }
+      }
+    } catch (cause) {
+      const error =
+        cause instanceof AudioSourceError
+          ? cause
+          : new AudioSourceError(
+              cause instanceof Error ? cause.message : playerError(0),
+              id ?? undefined,
+            );
+      this.emitError(error);
       throw error;
-    });
-    await this.creating;
-    if (this.player && this.videoId !== id) {
-      this.player.cueVideoById(id);
-      this.videoId = id;
     }
+  }
+
+  private emitError(error: AudioSourceError): void {
+    if (!this.destroyed)
+      this.events.dispatchEvent(new CustomEvent("error", { detail: error }));
   }
 
   private async createPlayer(id: string): Promise<void> {
@@ -167,17 +196,17 @@ export class YouTubeSource implements AudioSource<string> {
           },
           onStateChange: () =>
             this.events.dispatchEvent(new Event("statechange")),
-          onError: ({ data }) => {
-            const error = new Error(
+          onError: ({ data, target }) => {
+            if (this.destroyed) return;
+            const error = new AudioSourceError(
               data === 101 || data === 150 ? embedDenied : playerError(data),
-            );
-            this.events.dispatchEvent(
-              new CustomEvent("error", { detail: error }),
+              target?.getVideoData?.()?.video_id || this.videoId || id,
+              data,
             );
             if (!this.player) {
               player.destroy();
               reject(error);
-            }
+            } else this.emitError(error);
           },
         },
       });
