@@ -243,7 +243,6 @@ export class GameSession {
     this.recorded = [];
     this.recordStarts.fill(null);
     this.queued.length = 0;
-    this.sentInputs.length = 0;
     this.lastInputTime = -Infinity;
     this.engaged.fill(false);
     this.pendingStart = null;
@@ -318,9 +317,8 @@ export class GameSession {
     const sourceTime = Math.max(-COUNTDOWN_MS, now - options.startAt);
     const preStart = sourceTime < 0;
     this.pendingStart = options.startAt;
-    const sentCount = this.sentInputs.length;
-    this.drainInputs();
-    const newInputs = this.sentInputs.slice(sentCount);
+    const newInputs: Input[] = [];
+    this.drainInputs(newInputs);
     this.audio.pause();
     this.audio.seek(Math.max(0, sourceTime));
     this.clock.reset(now, sourceTime);
@@ -331,8 +329,6 @@ export class GameSession {
     ];
     const through = Math.min(this.engine.endTime, this.clock.inputTime(now));
     this.engine.processUpTo(through, inputs);
-    this.sentInputs.length = 0;
-    for (const input of inputs) this.sentInputs.push(input);
     this.lastInputTime = inputs.at(-1)?.t ?? -Infinity;
     for (const lane of LANES)
       this.engaged[lane] = this.engine.heldLanes[lane] ?? false;
@@ -467,7 +463,6 @@ export class GameSession {
     this.settings.onEnd?.(result);
   }
 
-  private readonly sentInputs: Input[] = [];
   private lastInputTime = -Infinity;
 
   private receive(input: Input, device: number): void {
@@ -560,7 +555,7 @@ export class GameSession {
     this.recordStarts[lane] = null;
   }
 
-  private drainInputs(): void {
+  private drainInputs(collected?: Input[]): void {
     if (!this.queued.length) return;
     this.queued.sort(byTime);
     for (const input of this.queued) {
@@ -574,7 +569,7 @@ export class GameSession {
         }
         const effective = this.engine.queue(input);
         if (this.settings.multiplayer) {
-          this.sentInputs.push(effective);
+          collected?.push(effective);
           this.lastInputTime = effective.t;
           this.settings.multiplayer.onInput(effective);
         }

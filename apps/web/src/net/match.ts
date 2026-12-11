@@ -1,17 +1,12 @@
 import { chartId, parseMidiFile } from "@gh/charts";
 import type { Chart, Input, ReplayOffsets } from "@gh/engine";
-import type {
-  Match,
-  ResumeMessage,
-  RoomState,
-  ScoresMessage,
-} from "@gh/protocol";
+import type { Match, RoomState, ScoresMessage } from "@gh/protocol";
 import { selectDifficulty } from "../../../chart-selection.ts";
 import { missingChart, reloadPage } from "../../../pt-BR.ts";
 import { SONGS } from "../../../song-catalog.ts";
 import type { GameResult, GameSession } from "../game/index.ts";
 import { confirmQuit, errorText, matchLoadFailed } from "../i18n/pt-BR.ts";
-import type { NetClient } from "./client.ts";
+import type { NetClient, NetEvents } from "./client.ts";
 
 export interface MultiplayerBinding {
   readonly client: NetClient;
@@ -62,8 +57,10 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
       }[]
     | null = null;
   let go: number | null = null;
-  let resume: { message: ResumeMessage; pending: readonly Input[] } | null =
-    null;
+  let resume: {
+    message: NetEvents["resume"];
+    pending: readonly Input[];
+  } | null = null;
   let localResult: GameResult | null = null;
   let started = false;
 
@@ -130,7 +127,7 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
         videoId: match.song.videoId,
         onEnd(result) {
           localResult = result;
-          client.finish(result.quit);
+          client.finish(result.quit, result.quitAt ?? undefined);
           binding.onEnd?.(result);
         },
         multiplayer: {
@@ -220,6 +217,11 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
     }),
     client.on("pong", applyStart),
     client.on("scores", scores),
+    client.on("inputsRejected", (message) => {
+      if (message.retryAfterMs !== null || !started) return;
+      reset();
+      binding.onError?.(message.message);
+    }),
     client.on("results", ({ players }) => {
       const official = players.find(({ id }) => id === client.id);
       if (

@@ -182,9 +182,19 @@ test("accepts every server message and rejects it in the client-to-server direct
       room,
       startAt: 4000,
       lastAckSeq: 1,
-      ackedInputs: [input],
+      inputCount: 1,
       match,
     },
+    { type: "resumeInputs", ...version, offset: 0, events: [input] },
+    {
+      type: "inputsRejected",
+      ...version,
+      seq: 3,
+      expectedSeq: 2,
+      retryAfterMs: 100,
+      message: "Tente novamente.",
+    },
+    { type: "finishDeferred", ...version, retryAfterMs: 100 },
     { type: "error", ...version, message: "Sala não encontrada." },
     { type: "left", ...version },
   ] satisfies ServerMessage[];
@@ -192,6 +202,49 @@ test("accepts every server message and rejects it in the client-to-server direct
     expect(decodeServerMessage(JSON.stringify(message))).toEqual(message);
     expect(decodeClientMessage(JSON.stringify(message))).toBeNull();
   }
+});
+
+test("fractional power results round-trip and isolate an invalid player entry", () => {
+  const notes = [0, 100, 200, 300].map((t) => ({
+    t,
+    len: 0,
+    lane: 0 as const,
+  }));
+  const engine = new Engine(
+    normalizeChart({
+      notes,
+      starPhrases: notes.map(({ t }) => ({ t0: t, t1: t + 50 })),
+    }),
+  );
+  const t = 384.14285714285717;
+  engine.processUpTo(t, [
+    ...notes.flatMap(({ t }) => [
+      { kind: "down" as const, lane: 0 as const, t },
+      { kind: "up" as const, lane: 0 as const, t: t + 1 },
+    ]),
+    { kind: "power", t },
+  ]);
+  expect(engine.stats.power).toBe(1);
+  const valid = {
+    id: player.id,
+    name: player.name,
+    stats: engine.stats,
+    quit: false,
+  };
+  const invalid = {
+    ...valid,
+    id: "other",
+    stats: { ...engine.stats, power: 2 },
+  };
+  expect(
+    decodeServerMessage(
+      JSON.stringify({
+        ...version,
+        type: "results",
+        players: [valid, invalid],
+      }),
+    ),
+  ).toEqual({ ...version, type: "results", players: [valid] });
 });
 
 test("rejects bad envelopes, inputs, room codes, and client-supplied scores", () => {

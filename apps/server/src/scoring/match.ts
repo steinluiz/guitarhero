@@ -27,6 +27,15 @@ export class MatchScoring {
     return engine.stats;
   }
 
+  project(
+    id: string,
+    through: number,
+  ): ReturnType<Engine["projectScore"]> | undefined {
+    const engine = this.engines.get(id);
+    if (engine && Number.isFinite(through))
+      return engine.projectScore(Math.max(engine.time, through));
+  }
+
   remove(id: string): void {
     this.engines.delete(id);
   }

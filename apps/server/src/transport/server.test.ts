@@ -3,9 +3,11 @@ import { chartId, normalizeChart } from "@gh/charts";
 import { ENGINE_VERSION, Engine, type Input } from "@gh/engine";
 import {
   decodeServerMessage,
+  isVersionError,
   PROTOCOL_VERSION,
   type ServerMessage,
 } from "@gh/protocol";
+import { reloadPage } from "../../../pt-BR.ts";
 import { NetClient, type NetEvents } from "../../../web/src/net/client.ts";
 import { startServer } from "./server.ts";
 
@@ -123,6 +125,9 @@ test("Bun server runs a full match and replays buffered input after reconnect", 
     h(first);
     g(first);
     await guestFirstAck;
+    await next(host, "scores", ({ players }) =>
+      players.some(({ id, score }) => id === a.id && score > 50),
+    );
     const reconnect = next(guest, "resume");
     const disconnected = next(host, "room", ({ room }) =>
       room.players.some(
@@ -205,43 +210,82 @@ test("drops invalid messages and rejects incompatible protocol or engine version
       { protocolVersion: PROTOCOL_VERSION, engineVersion: "incompatível" },
     ]) {
       const socket = new WebSocket(url);
-      const response = await new Promise<ServerMessage | null>(
-        (resolve, reject) => {
-          socket.addEventListener(
-            "error",
-            () => reject(new Error("Socket error")),
-            { once: true },
-          );
-          socket.addEventListener(
-            "message",
-            ({ data }) => resolve(decodeServerMessage(String(data))),
-            { once: true },
-          );
-          socket.addEventListener(
-            "open",
-            () => {
-              socket.send("{");
-              socket.send(
-                JSON.stringify({
-                  type: "create",
-                  protocolVersion: PROTOCOL_VERSION,
-                  unexpected: true,
-                }),
-              );
-              socket.send(
-                JSON.stringify({ type: "hello", name: "Lia", ...versions }),
-              );
-            },
-            { once: true },
-          );
-        },
+      const response = await new Promise<string>((resolve, reject) => {
+        socket.addEventListener(
+          "error",
+          () => reject(new Error("Socket error")),
+          { once: true },
+        );
+        socket.addEventListener(
+          "message",
+          ({ data }) => resolve(String(data)),
+          { once: true },
+        );
+        socket.addEventListener(
+          "open",
+          () => {
+            socket.send("{");
+            socket.send(
+              JSON.stringify({
+                type: "create",
+                protocolVersion: PROTOCOL_VERSION,
+                unexpected: true,
+              }),
+            );
+            socket.send(
+              JSON.stringify({ type: "hello", name: "Lia", ...versions }),
+            );
+          },
+          { once: true },
+        );
+      });
+      expect(isVersionError(response, reloadPage)).toBe(true);
+      expect(JSON.parse(response).protocolVersion).toBe(
+        versions.protocolVersion,
       );
-      expect(response?.type).toBe("error");
-      if (response?.type === "error")
-        expect(response.message).toContain("recarregue a página");
       socket.close();
     }
   } finally {
     await stop();
+  }
+});
+
+test("a previous protocol error tells the client to reload without reconnecting", async () => {
+  let connections = 0;
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch(request, server) {
+      if (server.upgrade(request)) return;
+      return new Response(null, { status: 426 });
+    },
+    websocket: {
+      open(socket) {
+        connections++;
+        socket.send(
+          JSON.stringify({
+            type: "error",
+            protocolVersion: PROTOCOL_VERSION - 1,
+            message: reloadPage,
+          }),
+        );
+        socket.close(1002);
+      },
+      message() {},
+    },
+  });
+  const url = new URL("/ws", server.url);
+  url.protocol = "ws:";
+  const client = new NetClient({ url: url.href, name: "Lia" });
+  try {
+    const error = next(client, "error");
+    await expect(client.connect()).rejects.toThrow("recarregue a página");
+    expect((await error).message).toBe(reloadPage);
+    await Bun.sleep(350);
+    expect(connections).toBe(1);
+    await expect(client.connect()).rejects.toThrow("recarregue a página");
+  } finally {
+    client.close();
+    await server.stop(true);
   }
 });

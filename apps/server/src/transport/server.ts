@@ -1,8 +1,8 @@
 import { ENGINE_VERSION } from "@gh/engine";
 import {
   type ClientMessage,
-  decodeClientMessage,
-  helloHandshakeSchema,
+  decodeClientFrame,
+  INCOMPATIBLE_VERSION_CLOSE_CODE,
   MAX_MESSAGE_BYTES,
   PROTOCOL_VERSION,
   ROOM_CODE_ALPHABET,
@@ -78,9 +78,9 @@ function send(socket: Socket | null, message: ServerMessage): void {
   if (
     message.type === "resume" &&
     message.match &&
-    new TextEncoder().encode(text).byteLength > MAX_MESSAGE_BYTES
+    Buffer.byteLength(text) > MAX_MESSAGE_BYTES
   ) {
-    // When the custom chart and replay cannot share a frame, deliver match metadata first.
+    // When the chart and resume metadata cannot share a frame, deliver match metadata first.
     const { match, ...resume } = message;
     socket.send(
       JSON.stringify({
@@ -192,6 +192,18 @@ export async function startServer(options: ServerOptions = {}) {
           });
         break;
       }
+      case "projectScores":
+        publish(entry, {
+          type: "scores",
+          protocolVersion: PROTOCOL_VERSION,
+          players: effect.players.map(({ through, ...player }) => {
+            const projection = player.finished
+              ? undefined
+              : entry.scoring?.project(player.id, through);
+            return { ...player, ...projection };
+          }),
+        });
+        break;
     }
   }
 
@@ -242,7 +254,8 @@ export async function startServer(options: ServerOptions = {}) {
         id,
         name,
       });
-    }
+    } else if (previous && !current)
+      send(socket, { type: "left", protocolVersion: PROTOCOL_VERSION });
   }
 
   function receive(
@@ -253,7 +266,7 @@ export async function startServer(options: ServerOptions = {}) {
     if (message.type === "hello") {
       if (message.engineVersion !== ENGINE_VERSION) {
         sendError(socket, reloadPage);
-        socket.close(1002);
+        socket.close(INCOMPATIBLE_VERSION_CLOSE_CODE, reloadPage);
       } else {
         welcome(socket, message);
       }
@@ -339,7 +352,46 @@ export async function startServer(options: ServerOptions = {}) {
       }
       default:
         if (room) dispatch(room, { type: "command", id, message });
+        else if (message.type === "inputs")
+          rejectUnseatedInputs(socket, message.seq);
     }
+  }
+
+  function rejectUnseatedInputs(socket: Socket, seq: number): void {
+    send(socket, {
+      type: "inputsRejected",
+      protocolVersion: PROTOCOL_VERSION,
+      seq,
+      expectedSeq: 0,
+      retryAfterMs: null,
+      message: "Você não está em uma partida.",
+    });
+  }
+
+  function receiveFrame(socket: Socket, raw: string): void | Promise<void> {
+    const frame = decodeClientFrame(raw);
+    if (!frame) return;
+    if (frame.kind === "message") return receive(socket, frame.message);
+    if (frame.kind === "invalidInputs") {
+      const session = socket.data.session;
+      if (session?.room && session.socket === socket)
+        dispatch(session.room, {
+          type: "invalidInputs",
+          id: session.id,
+          seq: frame.seq,
+        });
+      else rejectUnseatedInputs(socket, frame.seq);
+      return;
+    }
+    // Older clients also validate the version of the error envelope.
+    socket.send(
+      JSON.stringify({
+        type: "error",
+        protocolVersion: frame.version,
+        message: reloadPage,
+      }),
+    );
+    socket.close(INCOMPATIBLE_VERSION_CLOSE_CODE, reloadPage);
   }
 
   const server = Bun.serve<Connection>({
@@ -357,34 +409,18 @@ export async function startServer(options: ServerOptions = {}) {
     },
     websocket: {
       maxPayloadLength: MAX_MESSAGE_BYTES,
-      backpressureLimit: 2 * MAX_MESSAGE_BYTES,
+      // One legal resume can send a full custom chart plus several replay chunks.
+      backpressureLimit: 3 * MAX_MESSAGE_BYTES,
       closeOnBackpressureLimit: true,
       sendPings: true,
       message(socket, raw) {
         if (typeof raw !== "string") return;
-        const message = decodeClientMessage(raw);
-        if (!message) {
-          // A valid hello from a different protocol version needs a reload response.
-          if (raw.length <= 2048) {
-            try {
-              const parsed = helloHandshakeSchema.safeParse(JSON.parse(raw));
-              if (
-                parsed.success &&
-                parsed.data.protocolVersion !== PROTOCOL_VERSION
-              ) {
-                sendError(socket, reloadPage);
-                socket.close(1002);
-              }
-            } catch {
-              // Malformed messages are ignored.
-            }
-          }
-          return;
-        }
         const { data } = socket;
         const pending = data.pending
-          ? data.pending.then(() => receive(socket, message))
-          : receive(socket, message);
+          ? data.pending.then(() => {
+              if (socket.readyState === 1) return receiveFrame(socket, raw);
+            })
+          : receiveFrame(socket, raw);
         if (pending) {
           const task: Promise<void> = pending
             .catch(() => sendError(socket, missingChart))
