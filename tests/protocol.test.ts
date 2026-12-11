@@ -22,7 +22,7 @@ const catalog = {
   id: "toxicity",
   title: "Toxicity",
   artist: "System of a Down",
-  videoId: "iywaBOMvYLI",
+  videoId: "4K9yi0jdm4M",
   offsetMs: -4775,
   custom: false,
 } satisfies Song;

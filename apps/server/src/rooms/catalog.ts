@@ -1,4 +1,4 @@
-import { chartId, DIFFICULTIES, parseMidiFile } from "@gh/charts";
+import { chartId, DIFFICULTIES, parseChartAsset } from "@gh/charts";
 import type { Chart, Difficulty } from "@gh/engine";
 import {
   type CustomChartUpload,
@@ -31,31 +31,30 @@ async function prepareCharts(
   return prepared;
 }
 
-export async function loadCatalog(
+type CatalogSong = Pick<
+  (typeof SONGS)[number],
+  "id" | "title" | "artist" | "cover" | "videoId" | "offsetMs" | "chart"
+>;
+
+/** Reads and prepares one catalog song's charts from the web assets. */
+export async function loadCatalogSong(
+  { id, title, artist, cover, videoId, offsetMs, chart }: CatalogSong,
   assets: URL,
-): Promise<ReadonlyMap<string, RoomSong>> {
+): Promise<RoomSong> {
+  const { charts } = parseChartAsset(
+    chart,
+    await Bun.file(new URL(chart.slice(1), assets)).arrayBuffer(),
+  );
+  return {
+    song: { id, title, artist, cover, videoId, offsetMs, custom: false },
+    charts: await prepareCharts(charts),
+  };
+}
+
+export async function loadCatalog(assets: URL): Promise<Map<string, RoomSong>> {
   const entries = await Promise.all(
     SONGS.map(
-      async ({ id, title, artist, cover, videoId, offsetMs, chart }) => {
-        const { charts } = parseMidiFile(
-          await Bun.file(new URL(chart.slice(1), assets)).arrayBuffer(),
-        );
-        return [
-          id,
-          {
-            song: {
-              id,
-              title,
-              artist,
-              cover,
-              videoId,
-              offsetMs,
-              custom: false,
-            },
-            charts: await prepareCharts(charts),
-          },
-        ] as const;
-      },
+      async (song) => [song.id, await loadCatalogSong(song, assets)] as const,
     ),
   );
   return new Map(entries);

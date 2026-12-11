@@ -1,3 +1,4 @@
+export { parseChartAsset } from "./asset.ts";
 export {
   exportJsonChart,
   type JsonChartOptions,
