@@ -1,6 +1,6 @@
 // Catálogo de músicas que aparecem na lista do menu.
-// Para adicionar uma música: coloque notes.mid (ou notes.chart) e a capa em
-// public/songs/<id>/ e acrescente uma entrada aqui.
+// Para adicionar uma música: coloque notes.mid e a capa em
+// apps/web/public/songs/<id>/ e acrescente uma entrada aqui.
 
 export const SONGS = [
   {

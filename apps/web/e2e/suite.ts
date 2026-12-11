@@ -82,7 +82,7 @@ export async function runSuite(browser: Browser, base: string) {
       await page.locator("#play:enabled").waitFor();
       const chart = parseMidiFile(
         await Bun.file(
-          new URL(`../../../public${song.chart}`, import.meta.url),
+          new URL(`../public${song.chart}`, import.meta.url),
         ).arrayBuffer(),
       ).charts.easy;
       assert(chart);
@@ -275,7 +275,7 @@ export async function runSuite(browser: Browser, base: string) {
       const fixture =
         extension === "chart"
           ? "../../../tests/fixtures/sample.chart"
-          : "../../../public/songs/mr-brightside/notes.mid";
+          : "../public/songs/mr-brightside/notes.mid";
       const file = await Bun.file(
         new URL(fixture, import.meta.url),
       ).arrayBuffer();

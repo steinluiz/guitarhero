@@ -56,12 +56,10 @@ export interface ServerOptions {
 }
 
 // The source file lives one level deeper than the bundled entry point.
-const appRoot = new URL(
-  import.meta.url.endsWith("/transport/server.ts") ? "../../" : "../",
-  import.meta.url,
-);
+const fromSource = import.meta.url.endsWith("/transport/server.ts");
+const appRoot = new URL(fromSource ? "../../" : "../", import.meta.url);
 const webDistPath = new URL("../web/dist/", appRoot);
-const publicPath = new URL("../../public/", appRoot);
+const publicPath = new URL("../web/public/", appRoot);
 
 function encodeRoomCode(rooms: ReadonlyMap<string, RoomEntry>): string {
   let code: string;
@@ -103,12 +101,7 @@ function sendError(socket: Socket, message: string): void {
 export async function startServer(options: ServerOptions = {}) {
   const webDist = options.webDist ?? webDistPath;
   const catalog = await loadCatalog(
-    options.catalogAssets ??
-      ((await Bun.file(
-        new URL("songs/mr-brightside/notes.mid", publicPath),
-      ).exists())
-        ? publicPath
-        : webDist),
+    options.catalogAssets ?? (fromSource ? publicPath : webDist),
   );
   const rooms = new Map<string, RoomEntry>();
   const sessions = new Map<string, Session>();

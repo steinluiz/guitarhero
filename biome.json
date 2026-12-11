@@ -7,7 +7,6 @@
       "scripts/**",
       "tests/**",
       "*.json",
-      "!package-lock.json",
       "!!**/dist",
       "!!tests/fixtures"
     ]
