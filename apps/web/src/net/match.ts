@@ -10,13 +10,14 @@ import { selectDifficulty } from "../../../chart-selection.ts";
 import { missingChart, reloadPage } from "../../../pt-BR.ts";
 import { SONGS } from "../../../song-catalog.ts";
 import type { GameResult, GameSession } from "../game/index.ts";
-import { confirmQuit, matchLoadFailed } from "../i18n/pt-BR.ts";
+import { confirmQuit, errorText, matchLoadFailed } from "../i18n/pt-BR.ts";
 import type { NetClient } from "./client.ts";
 
 export interface MultiplayerBinding {
   readonly client: NetClient;
   readonly game: GameSession;
   readonly loadAudio: (videoId: string) => Promise<void>;
+  readonly audioEvents?: EventTarget;
   readonly options?: () => {
     offsets?: Partial<Omit<ReplayOffsets, "chart">>;
     lookaheadMs?: number;
@@ -51,7 +52,15 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
   let matchLoad: AbortController | null = null;
   let chartKey: string | null = null;
   let room: RoomState | null = null;
-  let scoreboard: { name: string; score: number; you: boolean }[] | null = null;
+  let scoreboard:
+    | {
+        name: string;
+        score: number;
+        you: boolean;
+        quit: boolean;
+        finished: boolean;
+      }[]
+    | null = null;
   let go: number | null = null;
   let resume: { message: ResumeMessage; pending: readonly Input[] } | null =
     null;
@@ -88,6 +97,17 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
       game.startAt(client.serverToPerf(go));
     }
   }
+
+  function fail(error: unknown): void {
+    reset();
+    binding.onError?.(matchLoadFailed(errorText(error)));
+    client.finish(true);
+  }
+
+  function playbackError(event: Event): void {
+    if (matchLoad && !localResult) fail((event as CustomEvent<Error>).detail);
+  }
+  binding.audioEvents?.addEventListener("error", playbackError);
 
   async function load(
     match: Match,
@@ -134,9 +154,7 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
       applyStart();
     } catch (error) {
       if (controller.signal.aborted) return;
-      const message = error instanceof Error ? error.message : String(error);
-      binding.onError?.(matchLoadFailed(message));
-      client.finish(true);
+      fail(error);
     }
   }
 
@@ -149,7 +167,13 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
 
   function scores({ players }: ScoresMessage): void {
     scoreboard = players
-      .map(({ id, name, score }) => ({ name, score, you: id === client.id }))
+      .map(({ id, name, score, finished, quit }) => ({
+        name,
+        score,
+        finished,
+        quit,
+        you: id === client.id,
+      }))
       .sort(byScore);
   }
 
@@ -216,6 +240,7 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
   ];
 
   return () => {
+    binding.audioEvents?.removeEventListener("error", playbackError);
     for (const remove of unsubscribe) remove();
     reset();
   };

@@ -1,5 +1,14 @@
 import type { NoteState } from "@gh/engine";
 
+// TypeScript cannot narrow a bounded indexed read. Keep dense chart and pool
+// invariants checked even when data originates outside the type system.
+export function itemAt<T>(items: ArrayLike<T>, index: number): T {
+  const item = items[index];
+  if (item === undefined)
+    throw new RangeError(`Missing item at index ${index}`);
+  return item;
+}
+
 export const COLORS = [
   0x22c55e, 0xef4444, 0xfacc15, 0x3b82f6, 0xf97316,
 ] as const;
@@ -38,7 +47,7 @@ export function lowerBound(
   let hi = rows.length;
   while (lo < hi) {
     const mid = (lo + hi) >>> 1;
-    if (rows[mid]!.t < time) lo = mid + 1;
+    if (itemAt(rows, mid).t < time) lo = mid + 1;
     else hi = mid;
   }
   return lo;
@@ -57,7 +66,8 @@ export function windowCapacity(
   let first = 0;
   let largest = 0;
   for (let i = 0; i < rows.length; i++) {
-    while (rows[first]!.t < rows[i]!.t - span) first++;
+    const cutoff = itemAt(rows, i).t - span;
+    while (first < i && itemAt(rows, first).t < cutoff) first++;
     largest = Math.max(largest, i - first + 1);
   }
   return largest;
@@ -80,13 +90,13 @@ export class DisplayPool<T extends { visible: boolean }> {
     }
   }
   take() {
-    const item = this.items[this.used++]!;
+    const item = itemAt(this.items, this.used++);
     item.visible = true;
     return item;
   }
   finish() {
     for (let i = this.used; i < this.previous; i++)
-      this.items[i]!.visible = false;
+      itemAt(this.items, i).visible = false;
     this.previous = this.used;
     this.used = 0;
   }

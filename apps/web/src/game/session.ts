@@ -341,6 +341,13 @@ export class GameSession {
     }
   }
 
+  /** Preserve inputs delivered since the last frame before the document goes away. */
+  checkpointInputs(): void {
+    if (!this.settings.multiplayer || this.phase !== "playing") return;
+    this.releaseHeld(this.frames.now());
+    this.drainInputs();
+  }
+
   pause(): void {
     if (
       this.settings.multiplayer ||
@@ -634,8 +641,8 @@ export class GameSession {
     const frame = this.frameState;
     const showChart = this.phase !== "idle" && this.phase !== "ended";
     frame.nowMs = timestamp;
-    frame.phase =
-      this.phase === "playing" && this.waiting ? "loading" : this.phase;
+    frame.phase = this.phase;
+    frame.waiting = this.phase === "playing" && this.waiting;
     frame.mode = this.settings.mode;
     frame.songTimeMs = this.clock.renderTime(timestamp);
     frame.lookaheadMs = this.settings.lookaheadMs ?? 1200;

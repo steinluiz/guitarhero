@@ -1,8 +1,5 @@
 import { createRoot } from "react-dom/client";
-
-function App() {
-  return <h1>Palco</h1>;
-}
+import { App } from "./ui/app.tsx";
 
 const root = document.getElementById("root");
 if (root) createRoot(root).render(<App />);

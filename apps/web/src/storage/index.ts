@@ -17,6 +17,7 @@ export interface Settings {
   audioLatencyMs: number;
   inputLatencyMs: number;
   visualOffsetMs: number;
+  calibrated: boolean;
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -32,6 +33,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   audioLatencyMs: 0,
   inputLatencyMs: 0,
   visualOffsetMs: 0,
+  calibrated: false,
 };
 
 export function browserStorage(

@@ -1,5 +1,6 @@
 import { Rectangle, Texture } from "pixi.js";
-import { COLORS, depthScale, POWER } from "./layout.ts";
+import { COLORS, POWER } from "./layout.ts";
+import { HighwayUnsupportedError } from "./renderer.ts";
 
 const css = (color: number) => `#${color.toString(16).padStart(6, "0")}`;
 const shade = (color: number, amount: number) => {
@@ -18,7 +19,9 @@ export function makeArt() {
   const tile = 160;
   canvas.width = tile * 8;
   canvas.height = tile * 8;
-  const ctx = canvas.getContext("2d")!;
+  const context = canvas.getContext("2d");
+  if (!context) throw new HighwayUnsupportedError();
+  const ctx: Brush = context;
   const atlas = Texture.from(canvas);
   const frames: Texture[] = [];
   function paint(draw: (ctx: Brush) => void) {
@@ -34,7 +37,10 @@ export function makeArt() {
     ctx.restore();
     const tex = new Texture({
       source: atlas.source,
-      frame: new Rectangle(x + 1, y + 1, 158, 158),
+      frame:
+        i === 0
+          ? new Rectangle(0, 0, tile, tile)
+          : new Rectangle(x + 1, y + 1, 158, 158),
     });
     frames.push(tex);
     return tex;
@@ -82,6 +88,9 @@ export function makeArt() {
       }
     });
   }
+  // The Canvas particle adaptor samples a tinted, cropped canvas at the
+  // original frame coordinates. Keep the particle tile at the atlas origin.
+  const dot = paint(() => ellipse(0, 77, 77, "#fff"));
   const gems = [...COLORS, 0x4b5563].map((color) => gem(color, false));
   const stars = COLORS.map((color) => gem(color, true));
   const buttons = COLORS.map((color, lane) =>
@@ -107,7 +116,7 @@ export function makeArt() {
         ctx.font = "700 20px Inter, system-ui, sans-serif";
         ctx.fillStyle =
           held || flash ? "rgba(10,10,18,.8)" : "rgba(255,255,255,.55)";
-        ctx.fillText("ASJKL"[lane]!, 0, press + 1);
+        ctx.fillText("ASJKL".charAt(lane), 0, press + 1);
       }),
     ),
   );
@@ -119,7 +128,6 @@ export function makeArt() {
     grad.addColorStop(1, "rgba(255,255,255,0)");
     ellipse(0, 78, 78, grad);
   });
-  const dot = paint(() => ellipse(0, 77, 77, "#fff"));
   const ring = paint(() => {
     ctx.beginPath();
     ctx.arc(0, 0, 73, 0, 2 * Math.PI);
@@ -130,9 +138,9 @@ export function makeArt() {
   const bursts = [...COLORS, POWER].map((color) =>
     paint(() => {
       const grad = ctx.createLinearGradient(0, 79, 0, -79);
-      grad.addColorStop(0, css(color) + "bf");
+      grad.addColorStop(0, `${css(color)}bf`);
       grad.addColorStop(0.3, "rgba(255,255,255,.35)");
-      grad.addColorStop(1, css(color) + "00");
+      grad.addColorStop(1, `${css(color)}00`);
       ctx.beginPath();
       ctx.moveTo(-79, 79);
       ctx.lineTo(-24, -79);
@@ -143,18 +151,6 @@ export function makeArt() {
       ctx.fill();
     }),
   );
-  // A perspective-correct mesh maps V in depth, while the original color
-  // stops are linear in screen Y. Bake that conversion into the texture.
-  const surface = paint(() => {
-    for (let i = 0; i < 158; i++) {
-      const s = depthScale(1 - (1.12 * i) / 157);
-      const f = (s - depthScale(1)) / (depthScale(-0.12) - depthScale(1));
-      const a = Math.min(1, f * 4),
-        b = Math.max(0, (f - 0.25) / 0.75);
-      ctx.fillStyle = `rgba(${20 + 4 * a + 6 * b},${20 + 4 * a + 6 * b},${32 + 8 * a + 12 * b},${0.9 * a + 0.08 * b})`;
-      ctx.fillRect(-79, i - 79, 158, 1);
-    }
-  });
   return {
     gems,
     stars,
@@ -163,7 +159,6 @@ export function makeArt() {
     dot,
     ring,
     bursts,
-    surface,
     destroy() {
       for (const texture of frames) texture.destroy();
       atlas.destroy(true);

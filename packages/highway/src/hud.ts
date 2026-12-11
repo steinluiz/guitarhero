@@ -1,13 +1,16 @@
-import { BitmapText, Container, Graphics, Sprite, Texture } from "pixi.js";
+import { Container, Graphics, Sprite, Text, Texture } from "pixi.js";
 import type { Art } from "./art.ts";
-import { Counter } from "./counter.ts";
-import { lowerBound, POWER, type Projection } from "./layout.ts";
+import { Counter, HUD_FONT } from "./counter.ts";
+import { itemAt, lowerBound, POWER, type Projection } from "./layout.ts";
 import type { HighwayFrame } from "./types.ts";
 
 const fmt = new Intl.NumberFormat("pt-BR");
 const percents = Array.from({ length: 101 }, (_, i) => `${i}%`);
 const multiples = ["", "1x", "2x", "3x", "4x", "", "6x", "", "8x"];
 const colors = [POWER, 0xe5e7eb, 0xfacc15, 0x22c55e, 0xa855f7];
+function setText(label: Text, value: string) {
+  if (label.text !== value) label.text = value;
+}
 function label(
   group: Container,
   text: string,
@@ -18,10 +21,10 @@ function label(
   anchor = 0.5,
 ) {
   const value = group.addChild(
-    new BitmapText({
+    new Text({
       text,
       style: {
-        fontFamily: ["Inter", "system-ui", "sans-serif"],
+        fontFamily: HUD_FONT,
         fontSize: size,
         fontWeight: weight,
         fill: 0xffffff,
@@ -79,7 +82,8 @@ function placePanel(
   );
 }
 export class Hud {
-  readonly layer = new Container();
+  // Particle and gem visibility changes must not rebuild the HUD draw list.
+  readonly layer = new Container({ isRenderGroup: true });
   private readonly play = this.layer.addChild(new Container());
   private readonly scorePanel = this.play.addChild(new Container());
   private readonly powerPanel = this.play.addChild(new Container());
@@ -206,24 +210,34 @@ export class Hud {
       this.progress.width = this.width * Math.max(0, Math.min(1, f.progress));
       this.score.setValue(s.score);
       const color = colors[s.multiplier] ?? POWER;
-      this.mult.text = multiples[s.multiplier] ?? "";
+      setText(this.mult, multiples[s.multiplier] ?? "");
       this.mult.tint = this.outline.tint = color;
       this.combo.setValue(s.combo);
       for (let i = 0; i < 10; i++) {
         const lit = s.combo >= 30 || i < s.combo % 10;
-        this.dots[i]!.tint = lit ? color : 0xffffff;
-        this.dots[i]!.alpha = lit ? 1 : 0.12;
+        const dot = itemAt(this.dots, i);
+        dot.tint = lit ? color : 0xffffff;
+        dot.alpha = lit ? 1 : 0.12;
       }
       this.scoreBorder.visible = s.powerActive;
       this.powerBorder.alpha = Math.max(Number(s.powerActive), flash);
       for (let i = 0; i < 4; i++)
-        this.meter[i]!.scale.y = Math.max(0, Math.min(1, s.power * 4 - i));
+        itemAt(this.meter, i).scale.y = Math.max(
+          0,
+          Math.min(1, s.power * 4 - i),
+        );
       const ready = !s.powerActive && s.power >= 0.5;
-      this.power.text = s.powerActive
-        ? "ATIVO · 2x"
-        : ready
-          ? "ESPAÇO p/ usar"
-          : percents[Math.max(0, Math.min(100, Math.round(s.power * 100)))]!;
+      setText(
+        this.power,
+        s.powerActive
+          ? "ATIVO · 2x"
+          : ready
+            ? "ESPAÇO p/ usar"
+            : itemAt(
+                percents,
+                Math.max(0, Math.min(100, Math.round(s.power * 100))),
+              ),
+      );
       this.power.tint = s.powerActive || ready ? POWER : 0xffffff;
       this.power.alpha = s.powerActive
         ? 1
@@ -232,7 +246,7 @@ export class Hud {
           : 0.4;
     } else this.count.setValue(f.recordedCount);
     let index = lowerBound(f.sections, f.songTimeMs);
-    while (index < f.sections.length && f.sections[index]!.t === f.songTimeMs)
+    while (index < f.sections.length && f.sections[index]?.t === f.songTimeMs)
       index++;
     const section = f.sections[index - 1]?.name ?? "";
     if (this.section !== section || this.offset !== f.offsetLabelMs) {
@@ -244,7 +258,7 @@ export class Hud {
           : `${section}${section ? " · " : ""}offset ${Math.round(this.offset)} ms`;
     }
     for (let i = 0; i < this.board.length; i++) {
-      const row = this.board[i]!,
+      const row = itemAt(this.board, i),
         entry = f.scoreboard?.[i];
       row.row.visible = !!entry;
       if (!entry) continue;
@@ -258,6 +272,9 @@ export class Hud {
         row.status = status;
         row.name.text = `${i + 1}. ${entry.name}${status}`;
       }
+      const weight = entry.you ? "700" : "500";
+      if (row.name.style.fontWeight !== weight)
+        row.name.style.fontWeight = weight;
       row.name.tint = entry.you ? 0xf9a8d4 : 0xffffff;
       row.name.alpha = entry.you ? 1 : 0.75;
       if (row.lastScore !== entry.score) {
@@ -273,9 +290,11 @@ export class Hud {
       f.phase !== "countdown" &&
       (f.phase === "loading" || (f.waiting === true && f.phase !== "starting"));
     this.waiting.visible = ready || loading;
-    this.waiting.text = ready
-      ? "Esperando os outros jogadores…"
-      : "Carregando o vídeo…";
+    if (this.waiting.visible)
+      setText(
+        this.waiting,
+        ready ? "Esperando os outros jogadores…" : "Carregando o vídeo…",
+      );
     this.ad.visible = loading;
     this.retry.visible = f.phase === "loading" && f.loadingElapsedMs > 6000;
     this.countdown.visible = this.halo.visible =
@@ -283,8 +302,10 @@ export class Hud {
     if (this.countdown.visible) {
       const seconds = Math.max(0, f.countdownRemainingMs) / 1000,
         frac = seconds % 1;
-      this.countdown.text =
-        seconds <= 0 ? "Vai!" : seconds > 2 ? "3" : seconds > 1 ? "2" : "1";
+      setText(
+        this.countdown,
+        seconds <= 0 ? "Vai!" : seconds > 2 ? "3" : seconds > 1 ? "2" : "1",
+      );
       this.countdown.scale.set((90 + 40 * frac) / 96);
       this.countdown.alpha = 0.35 + 0.65 * frac;
       this.halo.setSize(138, 138);
