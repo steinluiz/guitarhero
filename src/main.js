@@ -51,6 +51,7 @@ function currentSong() {
 // Modo de calibração (abrir com ?dev): libera o ajuste em qualquer música, para quem cuida do catálogo
 // achar o valor certo e gravar em songs.js. Jogadores normais nunca veem isso.
 const DEV = new URLSearchParams(location.search).has('dev');
+if (DEV) import('./dev/ytClockHarness.js').then(({ installClockHarness }) => installClockHarness(() => player));
 const canAdjustOffset = (song) => song.id === CUSTOM || DEV;
 const offsetFor = (song) =>
   canAdjustOffset(song) ? settings.offsets[song.id] ?? song.offsetMs ?? 0 : song.offsetMs ?? 0;
