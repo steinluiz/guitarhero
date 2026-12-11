@@ -15,7 +15,12 @@ const shots = [
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
-  page.on("pageerror", error => console.error(error));
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.addInitScript(() => {
+    let state = 49;
+    Math.random = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
+  });
   await page.route("https://www.youtube.com/iframe_api", route => route.fulfill({
     contentType:"application/javascript",
     body:`window.YT = {Player: class {
@@ -26,6 +31,7 @@ try {
   }));
   await page.goto(legacyUrl);
   await page.evaluate(async () => {
+    await Promise.all([500, 600, 700, 800].map(w => document.fonts.load(`${w} 16px Inter`).catch(() => [])));
     const { Game } = await import("/src/game.js");
     const start = Game.prototype.start;
     Game.prototype.start = function(options) {
@@ -102,6 +108,7 @@ try {
     await page.evaluate(({phase,time}) => window.highwayDemo.show(phase,time), {phase,time});
     await page.locator("#highway").screenshot({path:`${directory}/pixi-${file}.png`});
   }
+  if (errors.length) throw Error(errors.join("\n"));
 } finally {
   await browser.close();
 }
