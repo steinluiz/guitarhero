@@ -7,5 +7,12 @@
   "dependencies": {
     "@gh/engine": "*",
     "pixi.js": "8.23.0"
+  },
+  "scripts": {
+    "demo": "bun --bun vite demo --config demo/vite.config.ts"
+  },
+  "devDependencies": {
+    "@gh/charts": "*",
+    "vite": "8.4.2"
   }
 }
