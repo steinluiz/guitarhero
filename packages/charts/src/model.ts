@@ -21,7 +21,7 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Copy into the canonical chart shape and sort by song time. */
+/** Copy into the canonical chart shape and sort events by song time. */
 export function normalizeChart(chart: ChartInput): Chart {
   const notes = chart.notes
     .filter(
@@ -42,8 +42,15 @@ export function normalizeChart(chart: ChartInput): Chart {
     .filter(
       ({ t0, t1 }) => Number.isFinite(t0) && Number.isFinite(t1) && t0 <= t1,
     )
-    .map(({ t0, t1 }) => ({ t0, t1 }))
-    .sort((a, b) => a.t0 - b.t0);
+    .map(({ t0, t1 }) => ({ t0, t1 }));
+  let phraseEnd = -Infinity;
+  for (const { t0, t1 } of starPhrases) {
+    if (t0 < phraseEnd)
+      throw new RangeError(
+        "As frases de poder devem estar em ordem e não podem se sobrepor.",
+      );
+    phraseEnd = t1;
+  }
   const tempoMap = (chart.tempoMap ?? [])
     .filter(
       ({ t, bpm }) => Number.isFinite(t) && Number.isFinite(bpm) && bpm > 0,

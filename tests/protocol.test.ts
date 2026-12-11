@@ -3,6 +3,7 @@ import { normalizeChart } from "@gh/charts";
 import { ENGINE_VERSION, Engine } from "@gh/engine";
 import {
   type ClientMessage,
+  chartSchema,
   decodeClientMessage,
   decodeServerMessage,
   helloHandshakeSchema,
@@ -61,6 +62,48 @@ const hello = {
   engineVersion: ENGINE_VERSION,
   name: "Jogador",
 } as const;
+
+test("overlapping and unsorted star phrases are rejected before scoring", () => {
+  for (const starPhrases of [
+    [
+      { t0: 0, t1: 100 },
+      { t0: 90, t1: 200 },
+    ],
+    [
+      { t0: 100, t1: 200 },
+      { t0: 0, t1: 100 },
+    ],
+  ]) {
+    const invalid = { ...chart, starPhrases };
+    expect(chartSchema.safeParse(invalid).success).toBe(false);
+    expect(() => normalizeChart(invalid)).toThrow("frases de poder");
+  }
+  expect(
+    chartSchema.safeParse({
+      ...chart,
+      starPhrases: [
+        { t0: 0, t1: 100 },
+        { t0: 100, t1: 200 },
+      ],
+    }).success,
+  ).toBe(true);
+});
+
+test("engine assigns each note at most once even when called with overlapping phrases", () => {
+  const engine = new Engine({
+    ...chart,
+    notes: [
+      { t: 0, lane: 0, len: 0 },
+      { t: 100, lane: 1, len: 0 },
+    ],
+    starPhrases: [
+      { t0: 0, t1: 100 },
+      { t0: 0, t1: 200 },
+    ],
+  });
+  expect(engine.notes.map(({ starPhrase }) => starPhrase)).toEqual([0, 1]);
+  expect(engine.phrases.map(({ total }) => total)).toEqual([1, 1]);
+});
 
 test("accepts every client message and rejects it in the server-to-client direction", () => {
   const messages = [

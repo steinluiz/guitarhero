@@ -67,10 +67,10 @@ export const chartSchema = z
     ({ notes, beats, starPhrases, tempoMap, sections }) =>
       ordered(notes, (a, b) => byTime(a, b) || a.lane - b.lane) &&
       ordered(beats, byTime) &&
-      ordered(starPhrases, (a, b) => a.t0 - b.t0) &&
+      ordered(starPhrases, (a, b) => a.t1 - b.t0) &&
       ordered(tempoMap, byTime) &&
       ordered(sections, byTime),
-    "Chart events must be normalized in time order",
+    "Chart events must be in time order and star phrases must not overlap",
   ) satisfies z.ZodType<Chart>;
 
 export const chartSetSchema = z
