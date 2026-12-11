@@ -4,25 +4,33 @@ import { chromium } from "playwright";
 
 const browser = await chromium.launch();
 try {
-  for (const unsupported of [false, true]) {
+  for (const failure of [
+    "gpu-unavailable",
+    "target-gpu-denied",
+    "all-unavailable",
+  ]) {
     const page = await browser.newPage({
       viewport: { width: 1280, height: 720 },
     });
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    // Leave Pixi's offscreen capability probes intact. An unavailable context on
-    // the requested element must still fall through to the next usable backend.
-    await page.addInitScript((unsupported) => {
+    // Cover negative capability probes and a successful probe followed by
+    // failure to create a context on the requested gameplay canvas.
+    await page.addInitScript((failure) => {
       Object.defineProperty(navigator, "gpu", { value: undefined });
       const get = HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
-        if (this.id === "highway" && (unsupported || kind !== "2d"))
+        if (failure === "all-unavailable") return null;
+        if (
+          kind !== "2d" &&
+          (failure === "gpu-unavailable" || this.id === "highway")
+        )
           return null;
         return get.call(this, kind, ...args);
       };
-    }, unsupported);
+    }, failure);
     await page.goto(process.argv[2]);
-    if (unsupported) {
+    if (failure === "all-unavailable") {
       await page.getByRole("alert").waitFor();
       assert.match(
         await page.getByRole("alert").innerText(),
