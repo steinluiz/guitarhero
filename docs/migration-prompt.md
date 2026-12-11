@@ -89,6 +89,13 @@ research doc. Do not add Node-only tooling (no pnpm, no Vitest, no `ws`).
 
 ## Must be preserved
 
+**Visual parity (owner requirement):** after the migration the game must look the same as,
+or very close to, the current version: highway, gems, effects, HUD, menus and overlays.
+The only allowed differences are mechanical gameplay changes made for performance or
+timing accuracy. Verify with side-by-side screenshots of the old and new app at the same
+viewport, song time and state, and pixel diffs.
+
+
 Everything in §5 of the research doc, plus: all `src/songs.js` entries with their
 `offsetMs` values and the comments that explain them; the `?dev` flag; controls
 (`A S J K L` / `1–5`, Space for power, Esc pauses or quits in multiplayer, ↑/↓ ±10 ms and
