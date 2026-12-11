@@ -10,13 +10,14 @@ import { selectDifficulty } from "../../../chart-selection.ts";
 import { missingChart, reloadPage } from "../../../pt-BR.ts";
 import { SONGS } from "../../../song-catalog.ts";
 import type { GameResult, GameSession } from "../game/index.ts";
-import { confirmQuit, matchLoadFailed } from "../i18n/pt-BR.ts";
+import { confirmQuit, errorText, matchLoadFailed } from "../i18n/pt-BR.ts";
 import type { NetClient } from "./client.ts";
 
 export interface MultiplayerBinding {
   readonly client: NetClient;
   readonly game: GameSession;
   readonly loadAudio: (videoId: string) => Promise<void>;
+  readonly audioEvents?: EventTarget;
   readonly options?: () => {
     offsets?: Partial<Omit<ReplayOffsets, "chart">>;
     lookaheadMs?: number;
@@ -97,6 +98,17 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
     }
   }
 
+  function fail(error: unknown): void {
+    reset();
+    binding.onError?.(matchLoadFailed(errorText(error)));
+    client.finish(true);
+  }
+
+  function playbackError(event: Event): void {
+    if (matchLoad && !localResult) fail((event as CustomEvent<Error>).detail);
+  }
+  binding.audioEvents?.addEventListener("error", playbackError);
+
   async function load(
     match: Match,
     controller: AbortController,
@@ -142,9 +154,7 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
       applyStart();
     } catch (error) {
       if (controller.signal.aborted) return;
-      const message = error instanceof Error ? error.message : String(error);
-      binding.onError?.(matchLoadFailed(message));
-      client.finish(true);
+      fail(error);
     }
   }
 
@@ -230,6 +240,7 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
   ];
 
   return () => {
+    binding.audioEvents?.removeEventListener("error", playbackError);
     for (const remove of unsubscribe) remove();
     reset();
   };

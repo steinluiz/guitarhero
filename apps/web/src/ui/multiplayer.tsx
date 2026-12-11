@@ -60,12 +60,13 @@ export function useMultiplayer(
       }
       inRoom = true;
       setRoom(next);
-      setStatus({ message: "" });
+      if (next.state === "lobby") setStatus({ message: "" });
     }
     const unbind = bindMultiplayerGame({
       client: net,
       game: runtime.game,
       loadAudio: (id) => runtime.audio.load(id),
+      audioEvents: runtime.audio.events,
       options: () => {
         const s = getSettings();
         return {
