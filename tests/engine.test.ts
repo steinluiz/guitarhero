@@ -91,6 +91,31 @@ test("spamming every lane cannot keep a combo alive", () => {
   expect(engine.stats.maxCombo).toBe(1);
 });
 
+test("an empty press during a sustain commits prior points before dropping the multiplier", () => {
+  const warmup = Array.from({ length: 10 }, (_, i) => i * 100);
+  const chart = normalizeChart({
+    notes: [...notesAt(...warmup), { t: 1000, lane: 0, len: 1000 }],
+  });
+  const engine = new Engine(chart);
+  // 9 notes at 1x (450) + 10th note at 2x (100) + sustain onset at 2x (100) = 650.
+  engine.processUpTo(1500, [
+    ...warmup.flatMap((t) => tap(t)),
+    { t: 1000, lane: 0, kind: "down" },
+    ...tap(1500, 1),
+  ]);
+  // First 500 ms of sustain accrued at 2x (+30) before the empty press dropped combo to 0.
+  expect(engine.stats).toMatchObject({
+    score: 680,
+    combo: 0,
+    maxCombo: 11,
+    multiplier: 1,
+    misses: 0,
+  });
+  // Remaining 500 ms of sustain accrues at 1x (+15).
+  engine.update(2000);
+  expect(engine.stats.score).toBe(695);
+});
+
 test("sustain accrues within the note tail and stops at release", () => {
   const engine = new Engine(
     normalizeChart({ notes: [{ t: 1000, lane: 0, len: 1000 }] }),
@@ -256,6 +281,9 @@ test("versioned replay round-trips and supports reset, seek and continued proces
   expect(decoded).toEqual(replay);
   expect(() =>
     parseReplay(JSON.stringify({ ...replay, formatVersion: 999 })),
+  ).toThrow("Unsupported");
+  expect(() =>
+    parseReplay(JSON.stringify({ ...replay, engineVersion: "1.1.0" })),
   ).toThrow("Unsupported");
   expect(() =>
     createReplay(replay.chartId, params, [...tap(500), ...tap(0)]),
