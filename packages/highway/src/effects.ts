@@ -4,6 +4,9 @@ import type { Art } from "./art.ts";
 import { COLORS, itemAt, laneX, POWER, type Projection } from "./layout.ts";
 import type { HighwayFrame } from "./types.ts";
 
+const SHAKE_MS = 180;
+const SHAKE_AMPLITUDE = 0.012;
+
 function sprite(group: Container, texture: Sprite["texture"]) {
   const view = group.addChild(new Sprite(texture));
   view.anchor.set(0.5);
@@ -31,6 +34,7 @@ export class Effects {
   }));
   private lastNow = 0;
   powerAt = -Infinity;
+  overstrumAt = -Infinity;
 
   constructor(art: Art, g: Projection) {
     this.art = art;
@@ -110,7 +114,10 @@ export class Effects {
   push(events: readonly EngineEvent[], now: number) {
     for (const e of events) {
       if (e.type === "miss") itemAt(this.lanes, e.lane).missAt = now;
-      else if (e.type === "hit") {
+      else if (e.type === "overstrum") {
+        itemAt(this.lanes, e.lane).missAt = now;
+        this.overstrumAt = now;
+      } else if (e.type === "hit") {
         itemAt(this.lanes, e.lane).hitAt = now;
         const slot = itemAt(this.hits, this.pending++ % this.hits.length);
         slot.event = e;
@@ -118,6 +125,16 @@ export class Effects {
       } else if (e.type === "phraseComplete" || e.type === "powerActivated")
         this.powerAt = now;
     }
+  }
+
+  /** A short, small sideways wobble of the neck after an empty press. */
+  shake(now: number, idle: boolean): number {
+    const age = now - this.overstrumAt;
+    if (idle || age < 0 || age >= SHAKE_MS) return 0;
+    const decay = 1 - age / SHAKE_MS;
+    return (
+      this.g.halfW * SHAKE_AMPLITUDE * decay * decay * Math.sin(age * 0.09)
+    );
   }
 
   private spawn(
