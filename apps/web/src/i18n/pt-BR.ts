@@ -70,6 +70,12 @@ export const ui = {
   menu: "Menu",
   results: "Resultado",
   again: "Jogar de novo",
+  timingLate: (ms: number) => `Você tocou em média ${ms} ms atrasado.`,
+  timingEarly: (ms: number) => `Você tocou em média ${ms} ms adiantado.`,
+  timingOk: "Seu tempo está certinho.",
+  applyTiming: (ms: number) =>
+    `Corrigir atraso do áudio (${ms > 0 ? "+" : ""}${ms} ms)`,
+  timingApplied: "Atraso do áudio corrigido. Vale para a próxima partida.",
   recordAgain: "Gravar de novo",
   saved: "Gravação salva",
   savedAs: "Salvas como chart",

@@ -88,6 +88,26 @@ export interface GameResult {
   readonly recorded: readonly Note[];
   readonly quit: boolean;
   readonly quitAt: number | null;
+  /** How early (<0) or late (>0) hits landed, after the current input offset. */
+  readonly timing: HitTiming | null;
+}
+
+export interface HitTiming {
+  readonly count: number;
+  readonly medianMs: number;
+  readonly meanMs: number;
+}
+
+export function summarizeTiming(deltas: readonly number[]): HitTiming | null {
+  if (!deltas.length) return null;
+  const sorted = [...deltas].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  const median =
+    sorted.length % 2
+      ? (sorted[mid] ?? 0)
+      : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2;
+  const mean = sorted.reduce((sum, value) => sum + value, 0) / sorted.length;
+  return { count: sorted.length, medianMs: median, meanMs: mean };
 }
 
 export interface GameSnapshot {
@@ -132,6 +152,7 @@ export class GameSession {
   private phaseBeforePause: HighwayPhase = "idle";
   private chart: Chart = EMPTY_CHART;
   private recorded: Note[] = [];
+  private readonly hitDeltas: number[] = [];
   private snapshot: GameSnapshot;
   private lastSnapshot = -Infinity;
   private handle: number | null = null;
@@ -241,9 +262,11 @@ export class GameSession {
       offsets: this.offsets,
     });
     this.recorded = [];
+    this.hitDeltas.length = 0;
     this.recordStarts.fill(null);
     this.queued.length = 0;
     this.lastInputTime = -Infinity;
+    this.lastQueuedTime = -Infinity;
     this.engaged.fill(false);
     this.pendingStart = null;
     this.pendingRestore = null;
@@ -330,6 +353,7 @@ export class GameSession {
     const through = Math.min(this.engine.endTime, this.clock.inputTime(now));
     this.engine.processUpTo(through, inputs);
     this.lastInputTime = inputs.at(-1)?.t ?? -Infinity;
+    this.lastQueuedTime = this.lastInputTime;
     for (const lane of LANES)
       this.engaged[lane] = this.engine.heldLanes[lane] ?? false;
     if (preStart) {
@@ -390,6 +414,7 @@ export class GameSession {
   stop(): void {
     this.pendingRestore = null;
     this.queued.length = 0;
+    this.lastQueuedTime = -Infinity;
     this.audio.pause();
     this.audio.setMuted(false);
     this.keyboard.detach();
@@ -457,6 +482,8 @@ export class GameSession {
       recorded: this.recorded,
       quit,
       quitAt,
+      timing:
+        this.settings.mode === "play" ? summarizeTiming(this.hitDeltas) : null,
     };
     this.stop();
     this.phaseValue = "ended";
@@ -464,6 +491,7 @@ export class GameSession {
   }
 
   private lastInputTime = -Infinity;
+  private lastQueuedTime = -Infinity;
 
   private receive(input: Input, device: number): void {
     if (
@@ -572,6 +600,8 @@ export class GameSession {
           this.engaged[input.lane] = input.kind === "down";
         }
         const effective = this.engine.queue(input);
+        if (effective.t > this.lastQueuedTime)
+          this.lastQueuedTime = effective.t;
         if (this.settings.multiplayer) {
           collected?.push(effective);
           this.lastInputTime = effective.t;
@@ -648,7 +678,11 @@ export class GameSession {
     this.drainInputs();
     if (this.settings.mode === "play" && !this.waiting) {
       const songTime = this.clock.songTime(now);
-      const judgeTime = this.clock.inputTime(now);
+      const inputNow = Math.max(now, this.frames.now());
+      const judgeTime = Math.max(
+        this.clock.inputTime(now),
+        Math.min(this.lastQueuedTime, this.clock.inputTime(inputNow)),
+      );
       this.updateEngine(Math.min(judgeTime, this.engine.endTime), now);
       if (this.phase === "playing" && songTime >= this.engine.endTime)
         this.complete(false);
@@ -658,7 +692,13 @@ export class GameSession {
   private updateEngine(t: number, now: number): void {
     if (t < this.engine.time) return;
     const events = this.engine.update(t);
-    if (events.length) this.highway.pushEvents(events, now);
+    if (!events.length) return;
+    for (const event of events) {
+      if (event.type !== "hit") continue;
+      const note = this.engine.notes[event.noteIndex];
+      if (note) this.hitDeltas.push(event.t - note.t);
+    }
+    this.highway.pushEvents(events, now);
   }
 
   private readonly frame = (timestamp: number): void => {

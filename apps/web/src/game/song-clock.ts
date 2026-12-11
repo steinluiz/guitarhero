@@ -1,34 +1,60 @@
 import type { ReplayOffsets } from "@gh/engine";
 import type { AudioSample } from "../audio/source.ts";
 
-export const CLOCK_HALF_LIFE_MS = 50;
-export const CLOCK_SNAP_THRESHOLD_MS = 33.33;
+/**
+ * Sample noise filter. YouTube's getCurrentTime() extrapolates the last
+ * player report with Date.now(), so each report lands a few ms off and the
+ * error steps at the report cadence. Filtering keeps those steps out of view.
+ */
+export const CLOCK_FILTER_HALF_LIFE_MS = 120;
+/** Time to work off a filtered error, before the slew cap applies. */
+export const CLOCK_CORRECTION_MS = 400;
+/** Largest speed change used to correct drift (4% is not visible). */
+export const CLOCK_MAX_SLEW = 0.04;
+/** Errors beyond this are seeks, stalls or ads: jump straight to the source. */
+export const CLOCK_SNAP_THRESHOLD_MS = 120;
 export const MAX_SAMPLE_EXTRAPOLATION_MS = 500;
 
 export interface SongClockOptions {
-  readonly halfLifeMs?: number;
+  readonly filterHalfLifeMs?: number;
+  readonly correctionMs?: number;
+  readonly maxSlew?: number;
   readonly snapThresholdMs?: number;
   readonly offsets?: Partial<ReplayOffsets>;
 }
 
+/**
+ * Maps performance.now() to song time. The position never jumps for small
+ * errors: the clock runs a few percent fast or slow until it has caught up,
+ * so notes scroll at a constant speed and judgment matches what is drawn.
+ */
 export class SongClock {
-  private readonly halfLifeMs: number;
+  private readonly filterHalfLifeMs: number;
+  private readonly correctionMs: number;
+  private readonly maxSlew: number;
   private readonly snapThresholdMs: number;
   private offsets: ReplayOffsets;
   private anchorPerf = 0;
   private anchorSource = 0;
   private rate = 0;
+  /** Extra speed applied on top of rate while correcting drift. */
+  private slew = 0;
+  private filteredError = 0;
   private previousSource: number | null = null;
   private previousSamplePerf = 0;
   private previousRender = -Infinity;
   private countInDuration: number | null = null;
 
   constructor({
-    halfLifeMs = CLOCK_HALF_LIFE_MS,
+    filterHalfLifeMs = CLOCK_FILTER_HALF_LIFE_MS,
+    correctionMs = CLOCK_CORRECTION_MS,
+    maxSlew = CLOCK_MAX_SLEW,
     snapThresholdMs = CLOCK_SNAP_THRESHOLD_MS,
     offsets,
   }: SongClockOptions = {}) {
-    this.halfLifeMs = halfLifeMs;
+    this.filterHalfLifeMs = filterHalfLifeMs;
+    this.correctionMs = correctionMs;
+    this.maxSlew = maxSlew;
     this.snapThresholdMs = snapThresholdMs;
     this.offsets = { chart: 0, audio: 0, input: 0, visual: 0, ...offsets };
   }
@@ -42,6 +68,8 @@ export class SongClock {
     this.anchorPerf = perf;
     this.anchorSource = sourceTime;
     this.rate = rate;
+    this.slew = 0;
+    this.filteredError = 0;
     this.countInDuration = null;
     this.previousSource = null;
     this.previousRender = -Infinity;
@@ -56,6 +84,8 @@ export class SongClock {
     this.anchorSource = this.map(perf);
     this.anchorPerf = perf;
     this.rate = 0;
+    this.slew = 0;
+    this.filteredError = 0;
     this.countInDuration = null;
     this.previousSource = null;
   }
@@ -74,14 +104,26 @@ export class SongClock {
 
     const expected = this.map(perf);
     const error = sourceTime - expected;
-    const snap =
+    if (
       this.previousSource === null ||
       this.stalled(perf) ||
-      Math.abs(error) > this.snapThresholdMs;
-    const gain = snap
-      ? 1
-      : 1 - 2 ** (-(perf - this.previousSamplePerf) / this.halfLifeMs);
-    this.anchorSource = expected + error * gain;
+      rate !== this.rate ||
+      Math.abs(error) > this.snapThresholdMs
+    ) {
+      this.anchorSource = sourceTime;
+      this.slew = 0;
+      this.filteredError = 0;
+    } else {
+      // Re-anchor at the current position so the correction never jumps.
+      const gain =
+        1 - 2 ** (-(perf - this.previousSamplePerf) / this.filterHalfLifeMs);
+      this.filteredError += (error - this.filteredError) * gain;
+      this.anchorSource = expected;
+      this.slew = Math.max(
+        -this.maxSlew,
+        Math.min(this.maxSlew, this.filteredError / this.correctionMs),
+      );
+    }
     this.anchorPerf = perf;
     this.rate = rate;
     this.countInDuration = null;
@@ -96,7 +138,8 @@ export class SongClock {
         ? perf
         : Math.min(perf, this.previousSamplePerf + MAX_SAMPLE_EXTRAPOLATION_MS);
     const position =
-      this.anchorSource + (through - this.anchorPerf) * this.rate;
+      this.anchorSource +
+      (through - this.anchorPerf) * this.rate * (1 + this.slew);
     return this.countInDuration === null
       ? position
       : Math.max(-this.countInDuration, Math.min(0, position));

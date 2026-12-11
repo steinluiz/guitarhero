@@ -231,6 +231,11 @@ export function App() {
             difficulty={result.difficulty}
             again={() => start(result.run.mode)}
             back={() => show("menu")}
+            applyTiming={(ms) =>
+              updateSettings({
+                audioLatencyMs: settings.audioLatencyMs + ms,
+              })
+            }
           />
         ) : screen === "mpResults" ? (
           <Ranking mp={mp} back={() => show("mp")} />

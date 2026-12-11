@@ -1146,3 +1146,9 @@ button.icon:hover:not(:disabled) {
   border-radius: 50%;
   background: var(--accent);
 }
+
+.timing {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}

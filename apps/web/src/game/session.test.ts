@@ -32,11 +32,11 @@ class FakeFrames implements FrameScheduler {
     this.callbacks.delete(handle);
   }
 
-  step(perfMs: number): void {
+  step(perfMs: number, callbackTimestamp = perfMs): void {
     this.time = perfMs;
     const queued = [...this.callbacks.values()];
     this.callbacks.clear();
-    for (const callback of queued) callback(perfMs);
+    for (const callback of queued) callback(callbackTimestamp);
   }
 }
 
@@ -174,6 +174,7 @@ test("warms up, retries play, moves notes during count-in, freezes on resume and
   frames.step(13000);
   expect(game.phase).toBe("ended");
   expect(ended[0]?.stats.hits).toBe(1);
+  expect(ended[0]?.timing).toEqual({ count: 1, medianMs: 0, meanMs: 0 });
   game.destroy();
 });
 
@@ -455,4 +456,85 @@ test("late multiplayer results, lobby and resume leave a subsequent Solo session
     client.close();
     game.destroy();
   }
+});
+
+test("judges post-vsync keypresses on the current frame instead of deferring a frame", () => {
+  const { frames, audio, game, renders, events, key } = testSession();
+  game.start({
+    mode: "play",
+    chart: normalizeChart({ notes: [{ t: 1000, len: 0, lane: 0 }] }),
+  });
+  audio.audioState = "playing";
+  frames.step(0);
+  frames.step(3000);
+  audio.audioState = "playing";
+  audio.sourceTime = 500;
+  frames.step(3500);
+  // Real browsers pass the vsync timestamp (3996) to rAF while performance.now()
+  // is slightly later (4004) and a keydown arrived at 4000 in between.
+  audio.sourceTime = 1004;
+  key("keydown", "KeyA", 4000);
+  frames.step(4004, 3996);
+  expect(events).toContainEqual({
+    type: "hit",
+    t: 1000,
+    noteIndex: 0,
+    lane: 0,
+  });
+  expect(renders.at(-1)?.notes[0]?.status).toBe("hit");
+  game.destroy();
+});
+
+test("handles dense consecutive same-lane and alternating streams without drops", () => {
+  const notes = [
+    // 116 ms same-lane stream (Toxicity expert pace)
+    { t: 1000, len: 0, lane: 0 as const },
+    { t: 1116, len: 0, lane: 0 as const },
+    { t: 1232, len: 0, lane: 0 as const },
+    { t: 1348, len: 0, lane: 0 as const },
+    { t: 1464, len: 0, lane: 0 as const },
+    // 83 ms alternating stream (Scar Tissue expert pace)
+    { t: 1600, len: 0, lane: 1 as const },
+    { t: 1683, len: 0, lane: 2 as const },
+    { t: 1766, len: 0, lane: 3 as const },
+    { t: 1849, len: 0, lane: 4 as const },
+  ];
+  const codes = ["KeyA", "KeyS", "KeyJ", "KeyK", "KeyL"] as const;
+  const { frames, audio, game, events, key } = testSession();
+  const ended: GameResult[] = [];
+  game.start({
+    mode: "play",
+    chart: normalizeChart({ notes }),
+    onEnd: (result) => ended.push(result),
+  });
+  audio.audioState = "playing";
+  frames.step(0);
+  frames.step(3000);
+  audio.audioState = "playing";
+  audio.sourceTime = 500;
+  frames.step(3500);
+
+  let nextNote = 0;
+  const dt = 1000 / 60;
+  for (let t = 516; t <= 4600; t += dt) {
+    while (nextNote < notes.length && (notes[nextNote]?.t ?? Infinity) <= t) {
+      const note = notes[nextNote++];
+      if (!note) break;
+      const code = codes[note.lane];
+      if (!code) continue;
+      // Press 10 ms late (still inside window) and release 40 ms later.
+      const pressPerf = 3000 + note.t + 10;
+      key("keydown", code, pressPerf);
+      key("keyup", code, pressPerf + 40);
+    }
+    audio.sourceTime = t;
+    frames.step(3000 + t);
+  }
+  const hits = events.filter((event) => event.type === "hit");
+  expect(hits).toHaveLength(notes.length);
+  expect(ended[0]?.stats.hits).toBe(notes.length);
+  expect(ended[0]?.stats.misses).toBe(0);
+  expect(ended[0]?.timing?.count).toBe(notes.length);
+  expect(ended[0]?.timing?.medianMs).toBeCloseTo(10, 0);
+  game.destroy();
 });

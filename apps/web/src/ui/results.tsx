@@ -1,6 +1,54 @@
 import type { PlayerResult, PlayerScore } from "@gh/protocol";
-import type { GameResult } from "../game/index.ts";
+import { useState } from "react";
+import type { GameResult, HitTiming } from "../game/index.ts";
 import { scoreText, ui } from "../i18n/pt-BR.ts";
+
+/** Below this many hits, or this many ms, a correction is just noise. */
+const MIN_TIMING_HITS = 20;
+const MIN_TIMING_MS = 8;
+
+export function timingCorrection(timing: HitTiming | null): number | null {
+  if (!timing || timing.count < MIN_TIMING_HITS) return null;
+  const ms = Math.round(timing.medianMs);
+  return Math.abs(ms) >= MIN_TIMING_MS ? ms : null;
+}
+
+function Timing({
+  timing,
+  apply,
+}: {
+  timing: HitTiming | null;
+  apply: (ms: number) => void;
+}) {
+  const [applied, setApplied] = useState(false);
+  if (!timing || timing.count < MIN_TIMING_HITS) return null;
+  const correction = timingCorrection(timing);
+  return (
+    <div className="timing">
+      <p className="muted">
+        {correction === null
+          ? ui.timingOk
+          : correction > 0
+            ? ui.timingLate(correction)
+            : ui.timingEarly(-correction)}
+      </p>
+      {correction !== null &&
+        (applied ? (
+          <p className="muted">{ui.timingApplied}</p>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              apply(correction);
+              setApplied(true);
+            }}
+          >
+            {ui.applyTiming(correction)}
+          </button>
+        ))}
+    </div>
+  );
+}
 
 export function rankingDetail(
   finished: boolean,
@@ -18,12 +66,14 @@ export function SoloResults({
   difficulty,
   again,
   back,
+  applyTiming,
 }: {
   result: GameResult;
   title: string;
   difficulty: string;
   again: () => void;
   back: () => void;
+  applyTiming: (ms: number) => void;
 }) {
   const { stats, recorded } = result;
   const record = result.mode === "record";
@@ -59,6 +109,7 @@ export function SoloResults({
                   </div>
                 ))}
               </div>
+              <Timing timing={result.timing} apply={applyTiming} />
             </>
           )}
         </div>

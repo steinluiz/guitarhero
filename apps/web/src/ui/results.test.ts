@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
+import { summarizeTiming } from "../game/session.ts";
 import { ui } from "../i18n/pt-BR.ts";
-import { rankingDetail } from "./results.tsx";
+import { rankingDetail, timingCorrection } from "./results.tsx";
 
 test("provisional ranking distinguishes finished peers from peers still playing", () => {
   const live = {
@@ -16,4 +17,20 @@ test("provisional ranking distinguishes finished peers from peers still playing"
   expect(rankingDetail(true, live, null)).toBe("✓");
   expect(rankingDetail(false, { ...live, finished: true }, null)).toBe("✓");
   expect(rankingDetail(true, { ...live, quit: true }, null)).toBe(ui.left);
+});
+
+test("suggests an audio offset only from enough consistent hits", () => {
+  const late = summarizeTiming(
+    Array.from({ length: 30 }, (_, i) => 40 + (i % 5)),
+  );
+  expect(late?.medianMs).toBe(42);
+  expect(timingCorrection(late)).toBe(42);
+  expect(timingCorrection(summarizeTiming([60, 70, 80]))).toBeNull();
+  expect(
+    timingCorrection(summarizeTiming(Array.from({ length: 30 }, () => -3))),
+  ).toBeNull();
+  expect(
+    timingCorrection(summarizeTiming(Array.from({ length: 30 }, () => -25))),
+  ).toBe(-25);
+  expect(summarizeTiming([])).toBeNull();
 });
