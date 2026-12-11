@@ -77,9 +77,9 @@ export interface Highway {
   /** CSS-pixel size of the canvas; the renderer applies min(devicePixelRatio, maxDpr). */
   resize(width: number, height: number): void;
   render(frame: HighwayFrame): void;
-  /** Engine events of this frame (hit/miss/phrase/power) drive rings, particles, bursts, flashes. */
+  /** Locally judged events for this render frame. */
   pushEvents(events: readonly EngineEvent[], nowMs: number): void;
-  /** Key-press feedback independent of judging (button press flash). */
+  /** Physical button response, independent of judgment. */
   pressLane(lane: number, nowMs: number): void;
   destroy(): void;
 }

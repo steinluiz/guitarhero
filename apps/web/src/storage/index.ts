@@ -4,7 +4,12 @@ import { SONGS } from "../../../song-catalog.ts";
 
 export type StoragePort = Pick<Storage, "getItem" | "setItem">;
 
+import type { FeedbackPreset } from "@gh/highway/feedback";
+
 export interface Settings {
+  feedbackPreset: FeedbackPreset;
+  decorativeEffects: boolean;
+  hitSoundVolume: number;
   songId: string;
   difficulty: Difficulty;
   source: "official" | "imported" | "recorded";
@@ -29,6 +34,9 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   customUrl: "",
   mpName: "",
   volume: 40,
+  feedbackPreset: "Balanced",
+  decorativeEffects: true,
+  hitSoundVolume: 0,
   muted: false,
   audioLatencyMs: 0,
   inputLatencyMs: 0,

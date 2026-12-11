@@ -1165,3 +1165,12 @@ button.icon:hover:not(:disabled) {
   gap: 8px;
   margin-top: 12px;
 }
+
+.side details > label {
+  display: block;
+  margin-top: 0.65rem;
+}
+
+.side details summary {
+  cursor: pointer;
+}

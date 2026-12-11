@@ -5,6 +5,7 @@ import {
   type HighwayPhase,
 } from "../src/index.ts";
 import { itemAt } from "../src/layout.ts";
+import { benchmark } from "./benchmark.ts";
 
 type View = HighwayPhase | "record" | "scoreboard";
 const scoreboard = [
@@ -18,7 +19,11 @@ function dispatch(type: string, code: string) {
 }
 type MutableFrame = { -readonly [K in keyof HighwayFrame]: HighwayFrame[K] };
 
-export async function startDemo(chart: Chart, makeEngine: () => Engine) {
+export async function startDemo(
+  chart: Chart,
+  makeEngine: () => Engine,
+  lab = false,
+) {
   const template = document.querySelector<HTMLCanvasElement>("#highway");
   const phaseSelect = document.querySelector<HTMLSelectElement>("#phase");
   const start = document.querySelector<HTMLButtonElement>("#start");
@@ -81,7 +86,8 @@ export async function startDemo(chart: Chart, makeEngine: () => Engine) {
       const n = itemAt(chart.notes, next++);
       if (held[n.lane]) dispatch("keyup", itemAt(codes, n.lane));
       dispatch("keydown", itemAt(codes, n.lane));
-      release[n.lane] = n.t + Math.max(40, n.len);
+      release[n.lane] =
+        n.t + Math.max(32, lab && n.lane === 4 ? n.len / 2 : n.len);
     }
     if (frame.stats.power >= 0.5 && !frame.stats.powerActive)
       dispatch("keydown", "Space");
@@ -181,7 +187,10 @@ export async function startDemo(chart: Chart, makeEngine: () => Engine) {
         now = displayNow - (target - t);
         autoplay();
         const events = engine.update(t);
-        if (target - t < 600) highway.pushEvents(events, now);
+        if (target - t < 600) {
+          highway.pushEvents(events, now);
+          draw();
+        }
       }
       song = target;
       now = displayNow;
@@ -195,7 +204,8 @@ export async function startDemo(chart: Chart, makeEngine: () => Engine) {
       raf = requestAnimationFrame(tick);
   }
   function begin() {
-    show("countdown", -1664, true);
+    if (lab) show("playing", 0, true);
+    else show("countdown", -1664, true);
     measuring = true;
   }
   select.addEventListener("change", () => {
@@ -230,7 +240,13 @@ export async function startDemo(chart: Chart, makeEngine: () => Engine) {
     },
     { once: true },
   );
-  Object.assign(window, { highwayDemo: { show, begin } });
+  Object.assign(window, {
+    highwayDemo: {
+      show,
+      begin,
+      benchmark: (fps: number) => benchmark(frame, fps),
+    },
+  });
   show("idle", 0);
   start.disabled = false;
 }

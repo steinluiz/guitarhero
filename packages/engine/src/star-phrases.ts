@@ -11,6 +11,7 @@ export interface NoteState extends Note {
   starPhrase: number | null;
   status: "pending" | "hit" | "missed";
   held: boolean;
+  sustainCompleted?: boolean;
 }
 
 export function assignPhrases(

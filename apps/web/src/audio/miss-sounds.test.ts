@@ -25,6 +25,12 @@ function withFakeAudio(options: {
   class FakeAudioContext {
     state: AudioContextState = options.initialState ?? "running";
     destination = {};
+    currentTime = 1;
+    sampleRate = 48000;
+    createBuffer(_channels: number, length: number) {
+      return { getChannelData: () => new Float32Array(length) };
+    }
+
     gainNode = {
       gain: { value: 1 },
       connect() {},
@@ -191,5 +197,21 @@ test("MissSounds resumes once before starting and never queues sounds while bloc
   } finally {
     sounds.destroy();
     resumable.restore();
+  }
+});
+
+test("muted pick stays silent and a chord shares one low-gain transient", () => {
+  const env = withFakeAudio({ initialState: "running" });
+  const sounds = new MissSounds(() => 100);
+  try {
+    sounds.playHit(0);
+    expect(env.played).toHaveLength(0);
+    sounds.playHit(1);
+    sounds.playHit(1);
+    expect(env.played).toHaveLength(1);
+    expect(env.played[0]?.gain).toBeCloseTo(0.065);
+  } finally {
+    sounds.destroy();
+    env.restore();
   }
 });

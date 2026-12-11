@@ -34,10 +34,15 @@
       import { HighwayUnsupportedError } from "../src/index.ts";
       import { startDemo } from "./main.ts";
 
+      import {feedbackChart} from "./pattern.ts";
+
       const response = await fetch("/songs/mr-brightside/notes.mid");
-      const chart = parseMidiFile(await response.arrayBuffer()).charts.expert;
+      const base = parseMidiFile(await response.arrayBuffer()).charts.expert;
+      const lab = new URLSearchParams(location.search).has("feedback");
+      const chart=lab ? feedbackChart(base) : base;
+      if(lab) {document.querySelector("h2").textContent="Teste de impacto";document.querySelector("aside p").textContent="5 · 10 · 15 · 20 notas/s"}
       try {
-        await startDemo(chart, () => new Engine(chart, { difficulty: "expert" }));
+        await startDemo(chart, () => new Engine(chart, { difficulty: "expert" }), lab);
       } catch (error) {
         if (!(error instanceof HighwayUnsupportedError)) throw error;
         const message = document.createElement("p");
