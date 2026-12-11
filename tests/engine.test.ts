@@ -36,20 +36,15 @@ for (const [offset, hits] of [
   });
 }
 
-test("oldest eligible note wins, each chord lane counts and empty presses carry no penalty", () => {
+test("oldest eligible note wins and each chord lane counts", () => {
   const chart = normalizeChart({
     notes: [...notesAt(1000, 1100), { t: 1100, lane: 2, len: 0 }],
   });
   const engine = new Engine(chart);
-  const events = engine.processUpTo(1200, [
-    ...tap(1100),
-    ...tap(1100, 2),
-    ...tap(1130, 4),
-  ]);
+  const events = engine.processUpTo(1200, [...tap(1100), ...tap(1100, 2)]);
   expect(events).toEqual([
     { type: "hit", t: 1100, noteIndex: 0, lane: 0 },
     { type: "hit", t: 1100, noteIndex: 2, lane: 2 },
-    { type: "overstrum", t: 1130, lane: 4 },
   ]);
   expect(engine.stats).toMatchObject({
     score: 100,
@@ -62,6 +57,38 @@ test("oldest eligible note wins, each chord lane counts and empty presses carry 
     { type: "miss", t: 1220, noteIndex: 1, lane: 0 },
   ]);
   expect(engine.stats).toMatchObject({ combo: 0, maxCombo: 2, misses: 1 });
+});
+
+test("an empty press breaks the combo without counting as a missed note", () => {
+  const chart = normalizeChart({ notes: notesAt(1000, 1100, 2000) });
+  const engine = new Engine(chart);
+  const events = engine.processUpTo(1500, [
+    ...tap(1000),
+    ...tap(1100),
+    ...tap(1500, 4),
+  ]);
+  expect(events.at(-1)).toEqual({ type: "overstrum", t: 1500, lane: 4 });
+  expect(engine.stats).toMatchObject({
+    hits: 2,
+    combo: 0,
+    maxCombo: 2,
+    misses: 0,
+  });
+  for (const input of tap(2000)) engine.queue(input);
+  engine.update(2000);
+  expect(engine.stats).toMatchObject({ combo: 1, score: 150 });
+});
+
+test("spamming every lane cannot keep a combo alive", () => {
+  const chart = normalizeChart({ notes: notesAt(1000, 2000, 3000) });
+  const engine = new Engine(chart);
+  const spam: Input[] = [];
+  for (let t = 500; t <= 3200; t += 50)
+    for (const lane of [0, 1, 2, 3, 4] as const) spam.push(...tap(t, lane));
+  engine.processUpTo(3500, spam);
+  expect(engine.stats.hits).toBe(3);
+  expect(engine.stats.combo).toBe(0);
+  expect(engine.stats.maxCombo).toBe(1);
 });
 
 test("sustain accrues within the note tail and stops at release", () => {
