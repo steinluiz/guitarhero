@@ -50,7 +50,7 @@ export async function startDemo(chart: Chart, makeEngine: () => Engine) {
     beats: chart.beats,
     sections: chart.sections,
     heldLanes: held,
-    stats: engine.stats,
+    stats: engine.liveStats,
     progress: 0,
     countdownRemainingMs: 0,
     loadingElapsedMs: 0,
@@ -90,7 +90,6 @@ export async function startDemo(chart: Chart, makeEngine: () => Engine) {
     frame.mode = view === "record" ? "record" : "play";
     frame.nowMs = now;
     frame.songTimeMs = song;
-    frame.stats = engine.stats;
     frame.notes = engine.notes;
     frame.phrases = engine.phrases;
     frame.progress = song / engine.lastNoteEnd;
@@ -117,13 +116,14 @@ export async function startDemo(chart: Chart, makeEngine: () => Engine) {
         highway.pushEvents(engine.update(song), now);
         if (measuring) {
           performance.mark("baseline-end");
+          const stats = engine.stats;
           Object.assign(window, {
             baselineResult: {
               frames: intervals,
               notes: engine.notes.length,
               lastNoteEnd: engine.lastNoteEnd / 1000,
-              counts: { hit: engine.stats.hits, miss: engine.stats.misses },
-              score: engine.stats.score,
+              counts: { hit: stats.hits, miss: stats.misses },
+              score: stats.score,
               lastSongTime: song / 1000,
             },
           });
@@ -152,7 +152,7 @@ export async function startDemo(chart: Chart, makeEngine: () => Engine) {
     next = 0;
     release.fill(0);
     held.fill(false);
-    frame.stats = engine.stats;
+    frame.stats = engine.liveStats;
     measuring = false;
     previous = -1;
     intervals.length = 0;
@@ -181,7 +181,6 @@ export async function startDemo(chart: Chart, makeEngine: () => Engine) {
         autoplay();
         const events = engine.update(t);
         if (target - t < 600) highway.pushEvents(events, now);
-        frame.stats = engine.stats;
       }
       song = target;
       now = displayNow;
