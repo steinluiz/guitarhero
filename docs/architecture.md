@@ -8,7 +8,7 @@ O monorepo usa Bun para executar TypeScript, instalar dependências, rodar teste
 
 `Engine.queue(input)` recebe eventos `down`, `up` e `power` no tempo da música. `Engine.update(t)` avança o estado e emite eventos de acerto, erro, pressão sem nota, mudança de frase ou mudança de poder. A janela de acerto inclui os limites de ±120 ms. `Engine.processUpTo(t, inputs)` reinicia a simulação, reproduz o log até `t` e deixa os eventos futuros na fila. O replay guarda as versões do formato e do engine, o ID do chart, os parâmetros e os comandos.
 
-A renderização lê `engine.liveStats`, uma visão somente leitura reutilizada pelo engine. `engine.stats` devolve uma captura independente que pode ser guardada em resultados, replays de teste e snapshots do React. O engine 1.1.0 limita a fração pública de poder a [0, 1] e atribui as frases em uma passagem pelos intervalos e pelas notas. Replays 1.0.0 de charts válidos continuam legíveis.
+A renderização lê `engine.liveStats`, uma visão somente leitura reutilizada pelo engine. `engine.stats` devolve uma captura independente que pode ser guardada em resultados, replays de teste e snapshots do React. O engine 2.0.0 quebra o combo em pressões sem nota (sem contar erro na precisão), limita a fração pública de poder a [0, 1] e atribui as frases em uma passagem pelos intervalos e pelas notas.
 
 ## Navegador
 

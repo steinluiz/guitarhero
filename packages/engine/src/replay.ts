@@ -1,11 +1,11 @@
 import { type EngineParams, type Input, isInput, isRecord } from "./input.ts";
 
-export const ENGINE_VERSION = "1.1.0";
+export const ENGINE_VERSION = "2.0.0";
 export const REPLAY_FORMAT_VERSION = 1;
 
 export interface Replay {
   readonly formatVersion: typeof REPLAY_FORMAT_VERSION;
-  readonly engineVersion: typeof ENGINE_VERSION | "1.0.0";
+  readonly engineVersion: typeof ENGINE_VERSION;
   readonly chartId: string;
   readonly params: EngineParams;
   readonly inputs: readonly Input[];
@@ -35,7 +35,7 @@ function validateReplay(value: unknown): Replay {
   const { formatVersion, engineVersion, chartId, params, inputs } = value;
   if (
     formatVersion !== REPLAY_FORMAT_VERSION ||
-    (engineVersion !== ENGINE_VERSION && engineVersion !== "1.0.0")
+    engineVersion !== ENGINE_VERSION
   )
     throw new TypeError("Unsupported replay version");
   if (
