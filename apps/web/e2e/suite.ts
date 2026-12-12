@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
-import { DIFFICULTIES, parseChartFile, parseMidiFile } from "@gh/charts";
+import {
+  DIFFICULTIES,
+  parseChartAsset,
+  parseChartFile,
+  parseMidiFile,
+} from "@gh/charts";
 import type { Browser, Page } from "playwright";
 import { SONGS } from "../../song-catalog.ts";
 import { ui } from "../src/i18n/pt-BR.ts";
@@ -56,18 +61,33 @@ export async function runSuite(browser: Browser, base: string) {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(`${url}&graphics=software&perf`);
     await page.locator("#play:enabled").waitFor();
+    // The menu opens on a random song: ↓ moves to the next one in the setlist.
+    const order = await page
+      .locator("#songList button")
+      .evaluateAll((buttons) =>
+        buttons.map((button) => button.getAttribute("data-song")),
+      );
+    const opening = await page
+      .locator("#songList .active")
+      .getAttribute("data-song");
     await page.keyboard.press("ArrowDown");
     assert.equal(
       await page.locator("#songList .active").getAttribute("data-song"),
-      SONGS[1]?.id,
+      order[(order.indexOf(opening) + 1) % order.length],
     );
     await page.keyboard.press("ArrowUp");
+    assert.equal(
+      await page.locator("#songList .active").getAttribute("data-song"),
+      opening,
+    );
     await page.keyboard.press("ArrowLeft");
     assert.equal(
       await page.locator("#difficulties .active").getAttribute("data-diff"),
       "easy",
     );
-    await page.locator("#options").click();
+    // Arrows do nothing while a dialog is open (catalog songs have no
+    // "Opções da música", so use Ajustes).
+    await page.locator("#settingsButton").click();
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Escape");
     await page.locator("dialog[open]").waitFor({ state: "detached" });
@@ -158,7 +178,8 @@ export async function runSuite(browser: Browser, base: string) {
         .locator('#difficulties [data-diff="easy"]')
         .dispatchEvent("click");
       await page.locator("#play:enabled").waitFor();
-      const chart = parseMidiFile(
+      const chart = parseChartAsset(
+        song.chart,
         await Bun.file(
           new URL(`../public${song.chart}`, import.meta.url),
         ).arrayBuffer(),
@@ -195,7 +216,10 @@ export async function runSuite(browser: Browser, base: string) {
       let captured = false;
       let powered = false;
       for (const event of events) {
-        const at = Math.round(origin + song.offsetMs + event.t);
+        // Uploads that run slow or fast map chart time through videoRate.
+        const at = Math.round(
+          origin + song.offsetMs + event.t * (song.videoRate ?? 1),
+        );
         if (at > now) {
           await page.clock.fastForward(at - now);
           now = at;
@@ -428,7 +452,9 @@ export async function runSuite(browser: Browser, base: string) {
           hasText: ui.imported(available.map(({ label }) => label)),
         })
         .waitFor();
-      const selected = await page.locator("#difficulties").inputValue();
+      const selected = await page
+        .locator("#difficulties .active")
+        .getAttribute("data-diff");
       const count = available.find(({ id }) => id === selected);
       assert(count);
       assert.equal(
@@ -949,16 +975,23 @@ export async function runSuite(browser: Browser, base: string) {
         ),
     );
     assert(await page.locator("#menu").isVisible());
+    // The menu opens on a random song; the results must name that one.
+    const playing = await page
+      .locator("#songList .active")
+      .getAttribute("data-song");
+    const title = SONGS.find((song) => song.id === playing)?.title;
+    // Not Toxicity or Mr. Brightside: the video errors below target those,
+    // and must not belong to the solo song.
+    const other = playing === "scar-tissue" ? "lovers-rock" : "scar-tissue";
     await page.locator("#play").click();
     await phase(page, "playing");
-    const title = SONGS[0]?.title;
-    await page.evaluate(async () => {
+    await page.evaluate(async (other) => {
       // Another settings consumer can update the selection during play.
       const moduleUrl = "/src/ui/library.ts";
       const { updateSettings } = await import(moduleUrl);
-      updateSettings({ difficulty: "expert", songId: "scar-tissue" });
+      updateSettings({ difficulty: "expert", songId: other });
       window.dispatchEvent(new Event("test:video-end"));
-    });
+    }, other);
     await page.locator("#results").waitFor();
     assert.equal(
       await page.locator("#results h2").textContent(),
