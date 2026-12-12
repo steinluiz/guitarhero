@@ -1,7 +1,9 @@
 import type { Chart, Lane } from "./chart-model.ts";
 import { type EngineParams, type Input, isInput } from "./input.ts";
 import {
+  COMBO_PER_MULTIPLIER,
   HIT_WINDOW_MS,
+  MAX_MULTIPLIER,
   POINTS_PER_NOTE,
   POWER_FULL_MS,
   POWER_MIN_TO_USE,
@@ -304,13 +306,36 @@ export class Engine {
   private miss(note: NoteState, t: number, noteIndex: number): void {
     note.status = "missed";
     this.emit({ type: "miss", t, noteIndex, lane: note.lane });
-    if (note.starPhrase === null) return;
-    const phrase = this.phraseStates[note.starPhrase];
+    if (note.starPhrase === null || this.voidPhraseUnderPower(note.starPhrase))
+      return;
+    this.failPhrase(t, note.starPhrase);
+  }
+
+  private failPhrase(t: number, phraseIndex: number): void {
+    const phrase = this.phraseStates[phraseIndex];
     if (phrase && !phrase.failed) {
       phrase.failed = true;
       this.phrasesFailed++;
-      this.emit({ type: "phraseFailed", t, phraseIndex: note.starPhrase });
+      this.emit({ type: "phraseFailed", t, phraseIndex });
     }
+  }
+
+  /**
+   * A phrase whose first note arrives while power is active cannot charge
+   * power: all of its notes become normal notes.
+   */
+  private voidPhraseUnderPower(phraseIndex: number): boolean {
+    const phrase = this.phraseStates[phraseIndex];
+    if (
+      this.timeline.powerEnd === null ||
+      !phrase ||
+      phrase.hit > 0 ||
+      phrase.failed
+    )
+      return false;
+    for (const note of this.noteStates)
+      if (note.starPhrase === phraseIndex) note.starPhrase = null;
+    return true;
   }
 
   private apply(input: Input): void {
@@ -365,7 +390,11 @@ export class Engine {
       this.maxCombo = Math.max(this.timeline.combo, this.maxCombo);
       this.timeline.scoreUnits += POINTS_PER_NOTE * 1000 * this.multiplier();
       this.emit({ type: "hit", t, noteIndex: index, lane });
-      if (note.starPhrase !== null) this.hitPhrase(t, note.starPhrase);
+      if (
+        note.starPhrase !== null &&
+        !this.voidPhraseUnderPower(note.starPhrase)
+      )
+        this.hitPhrase(t, note.starPhrase);
       return;
     }
     // An empty press breaks the combo, so mashing every lane cannot keep a
@@ -373,6 +402,13 @@ export class Engine {
     this.commitScore(t);
     this.timeline.combo = 0;
     this.emit({ type: "overstrum", t, lane });
+    // It also breaks a star phrase in progress, or one whose first note is
+    // already inside the hit window.
+    const next = this.noteStates[this.timeline.noteCursor];
+    if (next?.starPhrase == null) return;
+    const phrase = this.phraseStates[next.starPhrase];
+    if (phrase && (phrase.hit > 0 || t >= next.t - HIT_WINDOW_MS))
+      this.failPhrase(t, next.starPhrase);
   }
 
   private hitPhrase(t: number, phraseIndex: number): void {
@@ -394,7 +430,10 @@ export class Engine {
   }
 
   private multiplier(state = this.timeline): number {
-    const base = Math.min(4, 1 + Math.floor(state.combo / 10));
+    const base = Math.min(
+      MAX_MULTIPLIER,
+      1 + Math.floor(state.combo / COMBO_PER_MULTIPLIER),
+    );
     return state.powerEnd === null ? base : base * 2;
   }
 

@@ -244,11 +244,16 @@ export class Notes {
         v[5] = g.y(near);
         v[6] = g.x(near, x - width);
         v[7] = v[5];
+        // Under power the tail turns blue along with its gem.
+        const power = f.stats.powerActive;
         if (tail instanceof TrailMesh) {
-          tail.texture = itemAt(this.art.trails, n.lane + (n.held ? 5 : 0));
+          tail.texture = itemAt(
+            this.art.trails,
+            (power ? COLORS.length : n.lane) + (n.held ? COLORS.length + 1 : 0),
+          );
           tail.project();
         } else {
-          tail.tint = COLORS[n.lane];
+          tail.tint = power ? POWER : COLORS[n.lane];
           tail.held = n.held;
         }
         tail.alpha =

@@ -310,8 +310,9 @@ export function makeArt() {
     surfaces.push(texture);
     return texture;
   }
+  // Five lane colors and then power blue, unlit and then held.
   const trails = [false, true].flatMap((held) =>
-    COLORS.map((color) =>
+    [...COLORS, POWER].map((color) =>
       surface(64, 2, (brush) => {
         const gradient = brush.createLinearGradient(0, 0, 64, 0);
         const hue = css(color);
