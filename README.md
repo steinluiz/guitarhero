@@ -1,6 +1,6 @@
 <img src="apps/web/src/ui/icon.svg" width="64" height="64" alt="">
 
-# Palco
+# Rock Hero
 
 Jogo de ritmo de guitarra para navegador. Acerte as notas nas cinco pistas ao som do YouTube, jogue sozinho ou crie uma sala com amigos. O catálogo inclui Mr. Brightside, Scar Tissue e Toxicity.
 
