@@ -1,49 +1,53 @@
-# Arquitetura
+# Architecture
 
-O monorepo usa Bun para executar TypeScript, instalar dependências, rodar testes, compilar o servidor e servir a aplicação. O Vite 8 compila a aplicação React 19 com React Compiler. O TypeScript roda em modo estrito, e o Biome verifica formatação, lint e restrições de importação.
+The monorepo uses Bun to run TypeScript, install dependencies, run tests, build the server and serve the application. Vite 8 builds the React 19 application with the React Compiler. TypeScript runs in strict mode, and Biome checks formatting, lint and import restrictions.
 
-## Um engine para navegador e servidor
+## One engine for browser and server
 
-`@gh/engine` contém o modelo de chart, o julgamento, os combos, as sustentações, o poder e o formato de replay. Um `Chart` reúne notas, batidas, frases de poder, mapa de tempo e seções. Cada nota tem `t`, `lane` (de 0 a 4) e `len`, em milissegundos para os campos de tempo.
+`@gh/engine` holds the chart model, judgment, combos, sustains, power and the replay format. A `Chart` gathers notes, beats, power phrases, the tempo map and sections. Each note has `t`, `lane` (0 to 4) and `len`, with the time fields in milliseconds.
 
-`Engine.queue(input)` recebe eventos `down`, `up` e `power` no tempo da música. `Engine.update(t)` avança o estado e emite eventos de acerto, erro, pressão sem nota, mudança de frase ou mudança de poder. A janela de acerto inclui os limites de ±120 ms. `Engine.processUpTo(t, inputs)` reinicia a simulação, reproduz o log até `t` e deixa os eventos futuros na fila. O replay guarda as versões do formato e do engine, o ID do chart, os parâmetros e os comandos.
+`Engine.queue(input)` takes `down`, `up` and `power` events in song time. `Engine.update(t)` advances the state and emits events for hits, misses, presses without a note, phrase changes and power changes. The hit window includes the ±120 ms bounds. `Engine.processUpTo(t, inputs)` restarts the simulation, replays the log up to `t` and leaves future events in the queue. The replay stores the format and engine versions, the chart ID, the parameters and the commands.
 
-A renderização lê `engine.liveStats`, uma visão somente leitura reutilizada pelo engine. `engine.stats` devolve uma captura independente que pode ser guardada em resultados, replays de teste e snapshots do React. O engine 3.0.0 sobe o multiplicador a cada 15 notas de combo em vez de 10 (2x em 15, 3x em 30, 4x em 45). Uma pressão sem nota também falha a frase de estrela em andamento (ou uma cuja primeira nota já está na janela de acerto), e uma frase cuja primeira nota chega com o poder ativo vira notas normais que não carregam nada. O engine 2.0.0 quebra o combo em pressões sem nota (sem contar erro na precisão), limita a fração pública de poder a [0, 1] e atribui as frases em uma passagem pelos intervalos e pelas notas.
+Rendering reads `engine.liveStats`, a read-only view the engine reuses. `engine.stats` returns an independent snapshot that can be kept in results, test replays and React snapshots. Engine 3.0.0 raises the multiplier every 15 notes of combo instead of 10 (2x at 15, 3x at 30, 4x at 45). An empty press also fails a star phrase in progress (or one whose first note is already in the hit window), and a phrase whose first note arrives while power is active turns into normal notes that charge nothing. Engine 2.0.0 broke the combo on presses without a note (without counting a miss against accuracy), clamps the public power fraction to [0, 1] and assigns phrases in one pass over the intervals and the notes.
 
-## Navegador
+## Browser
 
-`GameSession` coordena o loop de animação, o `SongClock`, o áudio, os controles, o engine e a pista. O `SongClock` interpola as amostras do áudio em relação ao relógio monotônico e mantém separados os offsets de chart, áudio, entrada e apresentação. A extrapolação para depois de 500 ms sem mudança de posição e o julgamento aguarda a próxima amostra. O julgamento usa o mesmo tempo calibrado dos comandos, inclusive na restauração e na contagem regressiva. O teclado usa `event.timeStamp`. O gamepad usa o timestamp do dispositivo quando disponível e o instante da consulta nos demais casos. A gravação usa esses mesmos timestamps.
+`GameSession` coordinates the animation loop, the `SongClock`, the audio, the controls, the engine and the highway. The `SongClock` interpolates audio samples against the monotonic clock and keeps the chart, audio, input and presentation offsets apart. Extrapolation stops after 500 ms without a position change, and judgment waits for the next sample. Judgment uses the same calibrated time as the commands, including on restore and during the countdown. The keyboard uses `event.timeStamp`. The gamepad uses the device timestamp when available and the polling instant otherwise. Recording uses these same timestamps.
 
-`AudioSource` isola a origem do áudio. A interface do jogo usa `YouTubeSource` com um player incorporado e visível. Falhas do YouTube incluem o ID do vídeo quando disponível. A sessão tenta iniciar o áudio novamente depois da contagem regressiva e permite a mesma tentativa por clique. O runtime também oferece `WebAudioSource` para buffers locais. O modo `?dev` carrega sob demanda um diagnóstico que registra o relógio monotônico, a posição, o estado e a velocidade do player do YouTube.
+`AudioSource` isolates the audio source. The game interface uses `YouTubeSource` with a visible embedded player. YouTube failures include the video ID when available. The session tries to start the audio again after the countdown and allows the same retry with a click. The runtime also offers `WebAudioSource` for local buffers. `?dev` mode loads, on demand, a diagnostic that records the monotonic clock, position, state and playback rate of the YouTube player.
 
-`GameSession` encaminha a pressão física à pista sem esperar pelo julgamento. Se o último quadro atrasou pelo menos 500 ms e o relógio está desatualizado, uma nova amostra de áudio pode destravá-lo antes de converter o timestamp. Uma posição realmente congelada não libera novos acertos. A fila só é ordenada se chegarem tempos fora de ordem. `requestAnimationFrame` para no menu, na pausa e no fim; redimensionar solicita um quadro, e iniciar ou retomar reativa o loop.
+`GameSession` forwards the physical press to the highway without waiting for judgment. If the last frame was at least 500 ms late and the clock is stale, a new audio sample can unlock it before converting the timestamp. A truly frozen position doesn't release new hits. The queue is only sorted if times arrive out of order. `requestAnimationFrame` stops in the menu, on pause and at the end; resizing requests a frame, and starting or resuming reactivates the loop.
 
-`@gh/highway` desenha a pista, as notas, os efeitos e o HUD em PixiJS. Em hardware acelerado tenta WebGL, WebGPU e Canvas 2D, nessa ordem. Sem aceleração detectada, tenta Canvas primeiro, com DPR máximo 1 e sem partículas. No Canvas, o fundo da pista ocupa uma camada separada, atualizada apenas ao redimensionar ou mudar o estado do poder. O orçamento adaptativo reduz resolução e efeitos se pelo menos 24 de 60 intervalos válidos de jogo passarem de 25 ms. A redução dura até desmontar o renderer. Não altera o julgamento.
+`@gh/highway` draws the highway, notes, effects and HUD with PixiJS. On accelerated hardware it tries WebGL, WebGPU and Canvas 2D, in that order. Without detected acceleration, it tries Canvas first, with a maximum DPR of 1 and no particles. On Canvas, the highway background lives on a separate layer, updated only on resize or when the power state changes. The adaptive budget lowers resolution and effects if at least 24 of 60 valid gameplay intervals exceed 25 ms. The reduction lasts until the renderer unmounts. It doesn't change judgment. The words drawn on the canvas come from the host through the `text` option, so they follow the chosen language.
 
-O React monta menus, sala, sobreposições e resultados. A interface lê snapshots da sessão via `useSyncExternalStore`: as fases mudam sem esperar pela amostragem de estatísticas a 4 Hz. A pista lê os dados do engine diretamente. A camada de armazenamento usa chaves versionadas no `localStorage` e migra configurações e gravações existentes.
+React builds the menus, room, overlays and results. The interface reads session snapshots through `useSyncExternalStore`: phases change without waiting for the 4 Hz statistics sampling. The highway reads engine data directly. The storage layer uses versioned keys in `localStorage` and migrates existing settings and recordings.
 
-## Charts e arquivos públicos
+## Languages
 
-`@gh/charts` converte MIDI, Moonscraper e JSON em charts normalizados, agrupados por dificuldade. As frases de poder devem chegar em ordem, com intervalos disjuntos. O parser Moonscraper verifica o limite de 16 MiB e lê as seções em uma passagem. O ID de um chart é o SHA-256 de seu JSON canônico, calculado em TypeScript quando Web Crypto está indisponível. A importação e a exportação JSON mantêm compatibilidade com os tempos em segundos usados nas gravações originais. O catálogo compartilhado fica em `apps/song-catalog.ts`, com as capas, os MIDI e a licença da Inter em `apps/web/public`.
+The web interface ships in English (default) and Brazilian Portuguese. `apps/web/src/i18n/en.ts` defines every string and `pt-BR.ts` translates it with the same shape. `i18n/index.ts` exports the current strings as live bindings and switches them when the language setting changes; React re-renders through the settings store, and the page's `lang` attribute follows. The server only speaks English: its messages live in `apps/server-messages.ts`, and the client maps each known message to the current language before showing it.
 
-## Multiplayer e distribuição
+## Charts and public files
 
-`Bun.serve` atende `/ws`. O protocolo `@gh/protocol` versão 2 valida as mensagens JSON com Zod em cada direção. A conexão também verifica a versão do engine e pede para recarregar a página em caso de incompatibilidade. O servidor mantém salas e sessões em memória. O `RoomActor` decide as transições, e a camada de transporte executa efeitos como temporizadores e envio de mensagens. Cada sala tem um tópico de publicação do Bun.
+`@gh/charts` converts MIDI, Moonscraper and JSON into normalized charts, grouped by difficulty. Power phrases must arrive in order, with disjoint intervals. The Moonscraper parser checks the 16 MiB limit and reads the sections in one pass. A chart's ID is the SHA-256 of its canonical JSON, computed in TypeScript when Web Crypto is unavailable. JSON import and export stay compatible with the times in seconds used by the original recordings. The shared catalog lives in `apps/song-catalog.ts`, with the covers, the MIDI files and the Inter license in `apps/web/public`.
 
-O dono escolhe música e dificuldade. O servidor espera os jogadores carregarem o chart e anuncia uma hora de início no relógio monotônico. O cliente sincroniza os relógios com ping/pong e envia um lote numerado por vez. O servidor confirma o lote ou informa se o cliente deve reenviá-lo. Uma recusa definitiva encerra a participação no último comando aceito. O relógio do servidor limita o adiantamento dos comandos e avança o limite de histórico de cada jogador, com tolerância de 30 s. A reconexão abre uma janela de 5 s para reenviar o sufixo desde a desconexão, com a mesma tolerância de histórico. Os comandos confirmados voltam em quadros de até 2.048 eventos, com até 131.072 eventos no replay. O cliente também guarda comandos e solturas durante a contagem regressiva ao sair da página.
+## Multiplayer and deployment
 
-O placar projeta sustentações e erros no relógio do servidor sem avançar o estado usado para julgar comandos atrasados. A chegada ao fim do chart e o instante informado ao sair da partida são conferidos nesse relógio antes de finalizar a pontuação. O prazo final termina 85 s após a margem de encerramento do chart e encerra jogadores pendentes no último comando aceito. Os resultados oficiais usam `@gh/engine`, e entradas de jogador inválidas são descartadas individualmente na leitura do quadro.
+`Bun.serve` handles `/ws`. Version 2 of the `@gh/protocol` protocol validates JSON messages with Zod in each direction. The connection also checks the engine version and asks to reload the page on a mismatch. The server keeps rooms and sessions in memory. The `RoomActor` decides the transitions, and the transport layer runs effects such as timers and sending messages. Each room has a Bun publish topic.
 
-O servidor limita os recursos em memória e interrompe a leitura de um socket enquanto prepara um chart. As mensagens já recebidas entram em uma fila limitada antes da decodificação.
+The host picks song and difficulty. The server waits for the players to load the chart and announces a start time on the monotonic clock. The client syncs clocks with ping/pong and sends one numbered batch at a time. The server acknowledges the batch or tells the client to resend it. A final rejection ends participation at the last accepted command. The server clock limits how far ahead commands may be and advances each player's history bound, with a 30 s tolerance. Reconnecting opens a 5 s window to resend the suffix since the disconnect, with the same history tolerance. Acknowledged commands come back in frames of up to 2,048 events, with up to 131,072 events in the replay. The client also keeps commands and releases made during the countdown when leaving the page.
 
-| Variável de ambiente | Padrão |
+The scoreboard projects sustains and misses on the server clock without advancing the state used to judge late commands. Reaching the end of the chart and the instant reported when leaving the match are checked against that clock before the score is finalized. The final deadline ends 85 s after the chart's closing margin and finishes pending players at their last accepted command. Official results use `@gh/engine`, and invalid player inputs are discarded individually when reading the frame.
+
+The server limits in-memory resources and pauses reading a socket while it prepares a chart. Messages already received go into a bounded queue before decoding.
+
+| Environment variable | Default |
 | --- | --- |
-| `GH_MAX_SESSIONS` | 256 sessões |
-| `GH_MAX_ROOMS` | 64 salas |
-| `GH_MAX_CUSTOM_CHART_BYTES` | 64 MiB de JSON de charts retidos |
-| `GH_MAX_SOCKET_QUEUE_MESSAGES` | 32 mensagens por socket, incluindo a mensagem em processamento |
-| `GH_MAX_SOCKET_QUEUE_BYTES` | 10 MiB por socket, incluindo a mensagem em processamento |
+| `GH_MAX_SESSIONS` | 256 sessions |
+| `GH_MAX_ROOMS` | 64 rooms |
+| `GH_MAX_CUSTOM_CHART_BYTES` | 64 MiB of retained chart JSON |
+| `GH_MAX_SOCKET_QUEUE_MESSAGES` | 32 messages per socket, including the message being processed |
+| `GH_MAX_SOCKET_QUEUE_BYTES` | 10 MiB per socket, including the message being processed |
 
-Em desenvolvimento o Vite serve a interface e encaminha `/ws` ao Bun, que carrega os charts de `apps/web/public`. Em produção, `apps/server/dist/main.js` serve `apps/web/dist`, usa os charts do build e atende `/healthz` e `/ws` na mesma porta. A imagem Docker contém os dois diretórios de build.
+In development Vite serves the interface and forwards `/ws` to Bun, which loads the charts from `apps/web/public`. In production, `apps/server/dist/main.js` serves `apps/web/dist`, uses the built charts and answers `/healthz` and `/ws` on the same port. The Docker image contains both build directories.
 
-[Como contribuir e rodar os testes](../CONTRIBUTING.md) · [Pesquisa e medições da migração](research/stack-and-architecture.md)
+[Contributing and running the tests](../CONTRIBUTING.md) · [Migration research and measurements](research/stack-and-architecture.md)

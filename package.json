@@ -11,7 +11,8 @@
     "lint": "bun --bun biome check && bun scripts/check-boundaries.ts",
     "test:determinism": "bun scripts/check-determinism.ts",
     "test:e2e": "bun apps/web/e2e/run.ts",
-    "bench:play": "bun apps/web/e2e/benchmark.ts"
+    "bench:play": "bun apps/web/e2e/benchmark.ts",
+    "deploy": "bun run --filter @gh/server deploy"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

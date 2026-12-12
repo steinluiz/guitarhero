@@ -50,7 +50,7 @@ const match = {
 } as const;
 const input = { t: 0, lane: 0, kind: "down" } as const;
 const custom = {
-  title: "Outra música",
+  title: "Other song",
   artist: "YouTube",
   videoId: catalog.videoId,
   offsetMs: 200,
@@ -76,7 +76,7 @@ test("overlapping and unsorted star phrases are rejected before scoring", () => 
   ]) {
     const invalid = { ...chart, starPhrases };
     expect(chartSchema.safeParse(invalid).success).toBe(false);
-    expect(() => normalizeChart(invalid)).toThrow("frases de poder");
+    expect(() => normalizeChart(invalid)).toThrow("Power phrases");
   }
   expect(
     chartSchema.safeParse({
@@ -192,10 +192,10 @@ test("accepts every server message and rejects it in the client-to-server direct
       seq: 3,
       expectedSeq: 2,
       retryAfterMs: 100,
-      message: "Tente novamente.",
+      message: "Try again.",
     },
     { type: "finishDeferred", ...version, retryAfterMs: 100 },
-    { type: "error", ...version, message: "Sala não encontrada." },
+    { type: "error", ...version, message: "Room not found." },
     { type: "left", ...version },
   ] satisfies ServerMessage[];
   for (const message of messages) {
@@ -322,7 +322,7 @@ test("rejects oversized UTF-8 frames, invalid charts, and unsupported difficulti
   const text = JSON.stringify({
     type: "error",
     ...version,
-    message: "Não deu.",
+    message: "Café is closed.",
   });
   expect(
     decodeServerMessage(text.padEnd(MAX_MESSAGE_BYTES - 1)),

@@ -2,9 +2,9 @@ import type { Chart, Difficulty, Lane, Note } from "@gh/engine";
 import { sha256 } from "./sha256.ts";
 
 export const DIFFICULTIES = [
-  { id: "easy", label: "Fácil", chartSection: "EasySingle" },
-  { id: "medium", label: "Médio", chartSection: "MediumSingle" },
-  { id: "hard", label: "Difícil", chartSection: "HardSingle" },
+  { id: "easy", label: "Easy", chartSection: "EasySingle" },
+  { id: "medium", label: "Medium", chartSection: "MediumSingle" },
+  { id: "hard", label: "Hard", chartSection: "HardSingle" },
   { id: "expert", label: "Expert", chartSection: "ExpertSingle" },
 ] as const;
 
@@ -47,9 +47,7 @@ export function normalizeChart(chart: ChartInput): Chart {
   let phraseEnd = -Infinity;
   for (const { t0, t1 } of starPhrases) {
     if (t0 < phraseEnd)
-      throw new RangeError(
-        "As frases de poder devem estar em ordem e não podem se sobrepor.",
-      );
+      throw new RangeError("Power phrases must be in order and can't overlap.");
     phraseEnd = t1;
   }
   const tempoMap = (chart.tempoMap ?? [])

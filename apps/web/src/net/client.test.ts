@@ -7,6 +7,7 @@ import {
   type RoomState,
   type ServerMessage,
 } from "@gh/protocol";
+import { inputsRejected } from "../../../server-messages.ts";
 import { NetClient } from "./client.ts";
 
 const version = { protocolVersion: PROTOCOL_VERSION } as const;
@@ -92,7 +93,7 @@ test("the client keeps a retryable batch in order and abandons a terminal batch"
       seq: 0,
       expectedSeq: 0,
       retryAfterMs: 200,
-      message: "Tente novamente.",
+      message: "Try again.",
     });
     time(199);
     client.finish();
@@ -109,7 +110,7 @@ test("the client keeps a retryable batch in order and abandons a terminal batch"
       seq: 0,
       expectedSeq: 0,
       retryAfterMs: null,
-      message: "Entradas da partida recusadas.",
+      message: inputsRejected,
     });
     client.finish();
     expect(client.pendingInputs()).toEqual([]);

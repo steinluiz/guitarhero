@@ -1,17 +1,10 @@
 import type { Input, Lane } from "@gh/engine";
-
-const KEY_TO_LANE: Readonly<Record<string, Lane>> = {
-  KeyA: 0,
-  KeyS: 1,
-  KeyJ: 2,
-  KeyK: 3,
-  KeyL: 4,
-  Digit1: 0,
-  Digit2: 1,
-  Digit3: 2,
-  Digit4: 3,
-  Digit5: 4,
-};
+import {
+  actionFor,
+  DEFAULT_BINDINGS,
+  type KeyBindings,
+  laneFor,
+} from "./bindings.ts";
 
 export type InputSink = (input: Input, timestamp: number) => void;
 
@@ -32,13 +25,20 @@ export function isKeyboardControl(target: EventTarget | null): boolean {
 export class KeyboardAdapter {
   private readonly mapTime: (perfMs: number) => number;
   private readonly onInput: InputSink;
-  private readonly pressed = new Set<string>();
+  private readonly bindings: () => KeyBindings;
+  /** Held keys and the lane each one pressed, so a rebind can't strand one. */
+  private readonly pressed = new Map<string, Lane>();
   private readonly counts = [0, 0, 0, 0, 0];
   private target: EventTarget | null = null;
 
-  constructor(mapTime: (perfMs: number) => number, onInput: InputSink) {
+  constructor(
+    mapTime: (perfMs: number) => number,
+    onInput: InputSink,
+    bindings: () => KeyBindings = () => DEFAULT_BINDINGS,
+  ) {
     this.mapTime = mapTime;
     this.onInput = onInput;
+    this.bindings = bindings;
   }
 
   attach(target: EventTarget): void {
@@ -68,9 +68,8 @@ export class KeyboardAdapter {
     this.handle(event as KeyboardEvent, "up");
 
   private readonly blur = (event: Event): void => {
-    for (const code of this.pressed) {
-      const lane = KEY_TO_LANE[code];
-      if (lane === undefined || !this.counts[lane]) continue;
+    for (const lane of new Set(this.pressed.values())) {
+      if (!this.counts[lane]) continue;
       this.counts[lane] = 0;
       this.onInput(
         { kind: "up", lane, t: this.mapTime(event.timeStamp) },
@@ -85,7 +84,8 @@ export class KeyboardAdapter {
       'input[type="range"]',
     );
     if (kind === "down" && !slider && isEditing(event.target)) return;
-    if (event.code === "Space") {
+    const bindings = this.bindings();
+    if (actionFor(bindings, event.code) === "power") {
       if (kind === "down" && (slider || !isKeyboardControl(event.target))) {
         event.preventDefault();
         if (!event.repeat)
@@ -96,17 +96,21 @@ export class KeyboardAdapter {
       }
       return;
     }
-    const lane = KEY_TO_LANE[event.code];
-    if (lane === undefined) return;
-    const count = this.counts[lane] ?? 0;
+    let lane: Lane | undefined;
     if (kind === "down") {
+      lane = laneFor(bindings, event.code);
+      if (lane === undefined) return;
       event.preventDefault();
       if (event.repeat || this.pressed.has(event.code)) return;
-      this.pressed.add(event.code);
+      this.pressed.set(event.code, lane);
+      const count = this.counts[lane] ?? 0;
       this.counts[lane] = count + 1;
       if (count > 0) return;
     } else {
-      if (!this.pressed.delete(event.code)) return;
+      lane = this.pressed.get(event.code);
+      if (lane === undefined) return;
+      this.pressed.delete(event.code);
+      const count = this.counts[lane] ?? 0;
       this.counts[lane] = count - 1;
       if (count > 1) return;
     }

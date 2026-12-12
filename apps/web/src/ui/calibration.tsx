@@ -2,7 +2,7 @@ import type { Beat } from "@gh/engine";
 import { useEffect, useRef, useState } from "react";
 import { SONGS } from "../../../song-catalog.ts";
 import type { AudioSource } from "../audio/index.ts";
-import { errorText, ui } from "../i18n/pt-BR.ts";
+import { errorText, ui } from "../i18n/index.ts";
 import { isKeyboardControl } from "../input/keyboard.ts";
 import type { Settings } from "../storage/index.ts";
 import { loadOfficial, updateSettings } from "./library.ts";
@@ -179,7 +179,7 @@ export function Calibration({
   };
   return (
     <div id="calibration" className="overlay">
-      <div className="panel small">
+      <div className="panel small paper">
         <h2>{ui.calibration}</h2>
         <div className="segmented">
           <button

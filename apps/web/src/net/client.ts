@@ -14,8 +14,8 @@ import {
   type ServerMessage,
   type WelcomeMessage,
 } from "@gh/protocol";
-import { reloadPage, roomNotFound } from "../../../pt-BR.ts";
-import { connectionFailed, nameRequired } from "../i18n/pt-BR.ts";
+import { reloadPage, roomNotFound } from "../../../server-messages.ts";
+import { connectionFailed, nameRequired } from "../i18n/index.ts";
 import { browserStorage, type StoragePort } from "../storage/index.ts";
 import { savePendingMatch, takePendingMatch } from "../storage/match.ts";
 import { ClockSync } from "./clock-sync.ts";

@@ -36,25 +36,28 @@ type CatalogSong = Pick<
   "id" | "title" | "artist" | "cover" | "videoId" | "offsetMs" | "chart"
 >;
 
+/** Reads a web asset by its site path, such as `/songs/x/notes.mid`. */
+export type ReadAsset = (path: string) => Promise<ArrayBuffer>;
+
 /** Reads and prepares one catalog song's charts from the web assets. */
 export async function loadCatalogSong(
   { id, title, artist, cover, videoId, offsetMs, chart }: CatalogSong,
-  assets: URL,
+  readAsset: ReadAsset,
 ): Promise<RoomSong> {
-  const { charts } = parseChartAsset(
-    chart,
-    await Bun.file(new URL(chart.slice(1), assets)).arrayBuffer(),
-  );
+  const { charts } = parseChartAsset(chart, await readAsset(chart));
   return {
     song: { id, title, artist, cover, videoId, offsetMs, custom: false },
     charts: await prepareCharts(charts),
   };
 }
 
-export async function loadCatalog(assets: URL): Promise<Map<string, RoomSong>> {
+export async function loadCatalog(
+  readAsset: ReadAsset,
+): Promise<Map<string, RoomSong>> {
   const entries = await Promise.all(
     SONGS.map(
-      async (song) => [song.id, await loadCatalogSong(song, assets)] as const,
+      async (song) =>
+        [song.id, await loadCatalogSong(song, readAsset)] as const,
     ),
   );
   return new Map(entries);
@@ -73,7 +76,7 @@ export async function prepareCustomSong(
 export function customChartBytes({ charts }: CustomChartUpload): number | null {
   let total = 0;
   for (const chart of Object.values(charts)) {
-    const bytes = Buffer.byteLength(JSON.stringify(chart));
+    const bytes = new TextEncoder().encode(JSON.stringify(chart)).byteLength;
     // Leave room for metadata in the load frame.
     if (bytes > MAX_MESSAGE_BYTES - 1024) return null;
     total += bytes;

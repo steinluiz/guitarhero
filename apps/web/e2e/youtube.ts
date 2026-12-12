@@ -72,7 +72,7 @@ export async function stubYouTube(page: Page, delayReady = false) {
       }
       cueVideoById(id: string) {
         if (document.documentElement.dataset.rejectCue === id)
-          throw Error("Falha ao carregar o vídeo.");
+          throw Error("Failed to load the video.");
         this.videoId = id;
         this.position = 0;
         this.state = 5;

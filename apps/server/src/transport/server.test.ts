@@ -7,7 +7,7 @@ import {
   PROTOCOL_VERSION,
   type ServerMessage,
 } from "@gh/protocol";
-import { reloadPage } from "../../../pt-BR.ts";
+import { reloadPage } from "../../../server-messages.ts";
 import { SONGS } from "../../../song-catalog.ts";
 import { NetClient, type NetEvents } from "../../../web/src/net/client.ts";
 import { startServer } from "./server.ts";
@@ -198,7 +198,7 @@ test("Bun server runs a full match and replays buffered input after reconnect", 
   }
 }, 15_000);
 
-test("drops invalid messages and rejects incompatible protocol or engine versions in pt-BR", async () => {
+test("drops invalid messages and rejects incompatible protocol or engine versions in English", async () => {
   const { server, stop } = await startServer({
     port: 0,
     hostname: "127.0.0.1",
@@ -208,7 +208,7 @@ test("drops invalid messages and rejects incompatible protocol or engine version
   try {
     for (const versions of [
       { protocolVersion: PROTOCOL_VERSION + 1, engineVersion: ENGINE_VERSION },
-      { protocolVersion: PROTOCOL_VERSION, engineVersion: "incompatível" },
+      { protocolVersion: PROTOCOL_VERSION, engineVersion: "incompatible" },
     ]) {
       const socket = new WebSocket(url);
       const response = await new Promise<string>((resolve, reject) => {
@@ -275,7 +275,7 @@ test("server caps sessions, rooms and the retained chart budget across connectio
     const busy = next(overflow, "error");
     const connection = overflow.connect();
     void connection.catch(() => {});
-    expect((await busy).message).toContain("ocupado");
+    expect((await busy).message).toContain("busy");
     await expect(connection).rejects.toThrow();
 
     for (const client of [host, guest]) {
@@ -285,7 +285,7 @@ test("server caps sessions, rooms and the retained chart budget across connectio
     }
     const rooms = next(third, "error");
     third.send({ type: "create" });
-    expect((await rooms).message).toContain("limite de salas");
+    expect((await rooms).message).toContain("room limit");
 
     const upload = {
       title: "Teste",
@@ -303,7 +303,7 @@ test("server caps sessions, rooms and the retained chart budget across connectio
     await selected;
     const charts = next(guest, "error");
     guest.send({ type: "setSong", chart: upload });
-    expect((await charts).message).toContain("limite de charts");
+    expect((await charts).message).toContain("custom chart limit");
     const catalog = SONGS[0];
     if (!catalog) throw new Error("Missing catalog");
     const replaced = next(
@@ -349,7 +349,7 @@ test("server rejects oversized queued socket work before decoding", async () => 
     socket.send(" ".repeat(513));
     expect(await received).toMatchObject({
       type: "error",
-      message: expect.stringContaining("mensagens demais"),
+      message: expect.stringContaining("Too many messages"),
     });
   } finally {
     socket.close();
@@ -386,11 +386,11 @@ test("a previous protocol error tells the client to reload without reconnecting"
   const client = new NetClient({ url: url.href, name: "Lia" });
   try {
     const error = next(client, "error");
-    await expect(client.connect()).rejects.toThrow("recarregue a página");
+    await expect(client.connect()).rejects.toThrow("reload the page");
     expect((await error).message).toBe(reloadPage);
     await Bun.sleep(350);
     expect(connections).toBe(1);
-    await expect(client.connect()).rejects.toThrow("recarregue a página");
+    await expect(client.connect()).rejects.toThrow("reload the page");
   } finally {
     client.close();
     await server.stop(true);

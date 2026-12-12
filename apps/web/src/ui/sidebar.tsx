@@ -1,9 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { type AudioSource, VolumeController } from "../audio/index.ts";
-import { ui } from "../i18n/pt-BR.ts";
+import { isLocale, LOCALE_NAMES, LOCALES, ui } from "../i18n/index.ts";
+import {
+  ACTIONS,
+  type Action,
+  DEFAULT_BINDINGS,
+  isBindable,
+  keyLabel,
+  LANE_ACTIONS,
+  rebind,
+} from "../input/bindings.ts";
 import { HIT_SHAKES, type HitShake, type Settings } from "../storage/index.ts";
 import { GpuWarning } from "./gpu-warning.tsx";
-import { getSettings, updateSettings } from "./library.ts";
+import { getSettings, updateSettings, useSettings } from "./library.ts";
 
 export function Sidebar({
   accelerated,
@@ -32,8 +41,11 @@ export function Sidebar({
     if (!audio) return;
     const { volume, muted } = getSettings();
     const values = { volume, muted };
-    const control = new VolumeController(audio, values, () =>
-      updateSettings({ ...values }),
+    const control = new VolumeController(
+      audio,
+      values,
+      () => updateSettings({ ...values }),
+      () => getSettings().keys,
     );
     control.attach(window);
     setController(control);
@@ -134,12 +146,12 @@ export function Sidebar({
             {track?.artist === ui.customArtist ? ui.youtube : track?.artist}
           </span>
           <p>
-            <kbd>{ui.space}</kbd> {ui.powerLabel} <kbd>Esc</kbd>{" "}
-            {multiplayer ? ui.quit : ui.pause}
+            <kbd>{keyLabel(settings.keys.power, ui.space)}</kbd> {ui.powerLabel}{" "}
+            <kbd>Esc</kbd> {multiplayer ? ui.quit : ui.pause}
           </p>
         </div>
       ) : (
-        <dialog ref={help} aria-label={ui.controls}>
+        <dialog ref={help} className="paper" aria-label={ui.controls}>
           <button
             type="button"
             className="close"
@@ -153,7 +165,7 @@ export function Sidebar({
         </dialog>
       )}
       {!playing && (
-        <dialog ref={prefs} aria-label={ui.settings}>
+        <dialog ref={prefs} className="paper" aria-label={ui.settings}>
           <button
             type="button"
             className="close"
@@ -183,6 +195,23 @@ export function Sidebar({
                 ))}
               </div>
             </div>
+            <label className="field">
+              <span>{ui.language}</span>
+              <select
+                id="language"
+                value={settings.language}
+                onChange={(e) => {
+                  const language = e.currentTarget.value;
+                  if (isLocale(language)) updateSettings({ language });
+                }}
+              >
+                {LOCALES.map((language) => (
+                  <option key={language} value={language} lang={language}>
+                    {LOCALE_NAMES[language]}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
         </dialog>
       )}
@@ -190,28 +219,81 @@ export function Sidebar({
   );
 }
 
+/** The key list; click a key, then press the new one (Esc cancels). */
 export function Controls() {
+  const { keys } = useSettings();
+  const [listening, setListening] = useState<Action | null>(null);
+  useEffect(() => {
+    if (!listening) return;
+    // Capture first, so the press never reaches the game or volume keys.
+    const down = (event: KeyboardEvent) => {
+      if (event.code === "Tab") {
+        setListening(null);
+        return;
+      }
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (event.repeat) return;
+      if (isBindable(event.code))
+        updateSettings({
+          keys: rebind(getSettings().keys, listening, event.code),
+        });
+      setListening(null);
+    };
+    window.addEventListener("keydown", down, true);
+    return () => window.removeEventListener("keydown", down, true);
+  }, [listening]);
+  const key = (action: Action) => {
+    const active = listening === action;
+    const label = keyLabel(keys[action], ui.space);
+    return (
+      <button
+        key={action}
+        type="button"
+        className="bind"
+        title={ui.rebindHint}
+        aria-label={`${ui.actions[action]}: ${label}`}
+        aria-pressed={active}
+        onClick={() => setListening(active ? null : action)}
+        onBlur={() => {
+          if (active) setListening(null);
+        }}
+      >
+        <kbd>{active ? "…" : label}</kbd>
+      </button>
+    );
+  };
+  const changed = ACTIONS.some((a) => keys[a] !== DEFAULT_BINDINGS[a]);
   return (
     <div className="card controls">
       <h3>{ui.controls}</h3>
       <ul className="keys">
         <li>
-          {["A", "S", "J", "K", "L"].map((key) => (
-            <kbd key={key}>{key}</kbd>
-          ))}{" "}
-          {ui.keys}
+          {LANE_ACTIONS.map(key)} {ui.keys}
         </li>
         <li>
-          <kbd>−</kbd>
-          <kbd>+</kbd> {ui.volumeKey} <kbd>M</kbd> {ui.muteKey}
+          {key("volumeDown")}
+          {key("volumeUp")} {ui.volumeKey} {key("mute")} {ui.muteKey}
         </li>
         <li>
-          <kbd>{ui.space}</kbd> {ui.power}
+          {key("power")} {ui.power}
         </li>
         <li>
           <kbd>Esc</kbd> {ui.escape}
         </li>
       </ul>
+      <p className="bind-hint" aria-live="polite">
+        {listening ? ui.pressKey : ui.rebindHint}
+        {changed && !listening && (
+          <button
+            type="button"
+            className="link"
+            onClick={() => updateSettings({ keys: DEFAULT_BINDINGS })}
+          >
+            {ui.resetKeys}
+          </button>
+        )}
+      </p>
     </div>
   );
 }

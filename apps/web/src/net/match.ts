@@ -2,11 +2,16 @@ import { chartId, parseChartAsset } from "@gh/charts";
 import type { Chart, Input, ReplayOffsets } from "@gh/engine";
 import type { Match, RoomState, ScoresMessage } from "@gh/protocol";
 import { selectDifficulty } from "../../../chart-selection.ts";
-import { missingChart, reloadPage } from "../../../pt-BR.ts";
+import { missingChart, reloadPage } from "../../../server-messages.ts";
 import { SONGS } from "../../../song-catalog.ts";
 import { AudioSourceError } from "../audio/source.ts";
 import type { GameResult, GameSession } from "../game/index.ts";
-import { confirmQuit, errorText, matchLoadFailed } from "../i18n/pt-BR.ts";
+import {
+  confirmQuit,
+  errorText,
+  localizeServerMessage,
+  matchLoadFailed,
+} from "../i18n/index.ts";
 import type { NetClient, NetEvents } from "./client.ts";
 
 export interface MultiplayerBinding {
@@ -260,7 +265,7 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
       if (message.retryAfterMs !== null || !started) return;
       relinquished = { chartId: chartKey, roomCode: room?.code, startAt: go };
       reset();
-      binding.onError?.(message.message);
+      binding.onError?.(localizeServerMessage(message.message));
     }),
     client.on("results", ({ players }) => {
       const official = players.find(({ id }) => id === client.id);
@@ -269,7 +274,7 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
         official &&
         JSON.stringify(localResult.stats) !== JSON.stringify(official.stats)
       ) {
-        console.warn("Divergência de pontuação no multiplayer.", {
+        console.warn("Multiplayer score mismatch.", {
           local: localResult.stats,
           servidor: official.stats,
         });

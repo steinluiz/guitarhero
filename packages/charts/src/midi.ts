@@ -58,18 +58,18 @@ function readMidi(input: ArrayBuffer | Uint8Array): {
       value = (value << 7) | (byte & 0x7f);
       if (byte < 0x80) return value;
     }
-    throw new Error("valor MIDI inválido");
+    throw new Error("invalid MIDI value");
   };
 
-  if (string(4) !== "MThd") throw new Error("não é um arquivo MIDI");
+  if (string(4) !== "MThd") throw new Error("not a MIDI file");
   const headerLength = u32();
-  if (headerLength < 6) throw new Error("cabeçalho MIDI inválido");
+  if (headerLength < 6) throw new Error("invalid MIDI header");
   u16(); // format
   const trackCount = u16();
   const division = u16();
   if (division & 0x8000)
-    throw new Error("MIDI com divisão SMPTE não suportado");
-  if (division === 0) throw new Error("divisão MIDI inválida");
+    throw new Error("MIDI with SMPTE division is not supported");
+  if (division === 0) throw new Error("invalid MIDI division");
   skip(headerLength - 6);
 
   const tracks: MidiTrack[] = [];
@@ -77,7 +77,7 @@ function readMidi(input: ArrayBuffer | Uint8Array): {
     const id = string(4);
     const length = u32();
     const end = position + length;
-    if (end > data.byteLength) throw new RangeError("trilha MIDI truncada");
+    if (end > data.byteLength) throw new RangeError("truncated MIDI track");
     if (id !== "MTrk") {
       skip(length);
       continue;
@@ -98,9 +98,9 @@ function readMidi(input: ArrayBuffer | Uint8Array): {
         const length = vlq();
         if (type === 0x03) track.name = string(length);
         else if (type === 0x51) {
-          if (length !== 3) throw new Error("tempo MIDI inválido");
+          if (length !== 3) throw new Error("invalid MIDI tempo");
           const microseconds = (u8() << 16) | (u8() << 8) | u8();
-          if (microseconds === 0) throw new Error("tempo MIDI inválido");
+          if (microseconds === 0) throw new Error("invalid MIDI tempo");
           track.events.push({ tick, type: "tempo", bpm: 60e6 / microseconds });
         } else skip(length);
         status = 0;
@@ -109,7 +109,7 @@ function readMidi(input: ArrayBuffer | Uint8Array): {
         status = 0;
       } else {
         if (status < 0x80 || status >= 0xf0)
-          throw new Error("status MIDI inválido");
+          throw new Error("invalid MIDI status");
         const kind = status & 0xf0;
         const note = u8();
         const velocity = kind === 0xc0 || kind === 0xd0 ? 0 : u8();
@@ -134,7 +134,7 @@ export function parseMidiFile(input: ArrayBuffer | Uint8Array): ParsedCharts {
   const guitar =
     tracks.find((track) => /^PART GUITAR$/i.test(track.name.trim())) ??
     tracks.find((track) => /GUITAR/i.test(track.name));
-  if (!guitar) throw new Error("trilha PART GUITAR não encontrada no .mid");
+  if (!guitar) throw new Error("PART GUITAR track not found in the .mid");
 
   const starPhrases: StarPhrase[] = [];
   let starOpen: number | undefined;

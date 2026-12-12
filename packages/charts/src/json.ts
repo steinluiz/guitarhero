@@ -15,7 +15,7 @@ export interface JsonChartOptions {
 
 export function parseJsonChart(text: string): ParsedCharts {
   const value: unknown = JSON.parse(text);
-  if (!isRecord(value)) throw new TypeError("chart JSON inválido");
+  if (!isRecord(value)) throw new TypeError("invalid chart JSON");
   const charts: Partial<Record<Difficulty, Chart>> = {};
   for (const { id } of DIFFICULTIES) {
     const notes = value[id];
@@ -25,7 +25,7 @@ export function parseJsonChart(text: string): ParsedCharts {
   if (Array.isArray(value.notes)) {
     const difficulty = value.difficulty ?? "expert";
     const match = DIFFICULTIES.find(({ id }) => id === difficulty);
-    if (!match) throw new Error("dificuldade inválida no chart JSON");
+    if (!match) throw new Error("invalid difficulty in chart JSON");
     charts[match.id] = normalizeChart({
       notes: normalizeLegacyNotes(value.notes),
     });

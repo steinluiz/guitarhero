@@ -1,4 +1,4 @@
-import { embedDenied, invalidVideo, playerError } from "../i18n/pt-BR.ts";
+import { embedDenied, invalidVideo, playerError } from "../i18n/index.ts";
 import {
   type AudioSample,
   type AudioSource,
@@ -16,6 +16,7 @@ export interface YouTubePlayer {
     handler: (event: { data?: unknown }) => void,
   ): void;
   cueVideoById(id: string): void;
+  loadVideoById(options: { videoId: string; startSeconds?: number }): void;
   playVideo(): void;
   pauseVideo(): void;
   seekTo(seconds: number, allowSeekAhead: boolean): void;
@@ -98,6 +99,9 @@ export function parseVideoId(input?: string | null): string | null {
   }
 }
 
+/** How far past the failure point each successive recovery restarts. */
+const RECOVERY_SKIP_MS = [0, 500, 2000] as const;
+
 const STATES: Readonly<Record<number, AudioState>> = {
   [-1]: "unstarted",
   0: "ended",
@@ -117,6 +121,11 @@ export class YouTubeSource implements AudioSource<string> {
   private volume = 40;
   private muted = false;
   private destroyed = false;
+  /** True between play() and pause()/load, so a decode error mid-song can resume. */
+  private wantPlaying = false;
+  /** Last known source position in ms, where a recovery restarts the video. */
+  private position = 0;
+  private recoveries = 0;
 
   /** The UI supplies a visible container with no overlay. */
   constructor(container: HTMLElement | string) {
@@ -141,6 +150,9 @@ export class YouTubeSource implements AudioSource<string> {
       if (this.player && this.videoId !== id) {
         const previous = this.videoId;
         this.videoId = id;
+        this.wantPlaying = false;
+        this.position = 0;
+        this.recoveries = 0;
         try {
           this.player.cueVideoById(id);
         } catch (error) {
@@ -198,6 +210,7 @@ export class YouTubeSource implements AudioSource<string> {
             this.events.dispatchEvent(new Event("statechange")),
           onError: ({ data, target }) => {
             if (this.destroyed) return;
+            if (this.player && this.recover(data)) return;
             const error = new AudioSourceError(
               data === 101 || data === 150 ? embedDenied : playerError(data),
               target?.getVideoData?.()?.video_id || this.videoId || id,
@@ -213,6 +226,33 @@ export class YouTubeSource implements AudioSource<string> {
     });
   }
 
+  /**
+   * Error 5 is YouTube's HTML5 decode failure. Some uploads hit it at a fixed
+   * point in the stream; reloading the video there (stepping a little further
+   * on each retry) gets past it instead of ending the song.
+   */
+  private recover(code: number): boolean {
+    if (
+      code !== 5 ||
+      !this.player ||
+      !this.videoId ||
+      !this.wantPlaying ||
+      this.recoveries >= RECOVERY_SKIP_MS.length
+    )
+      return false;
+    const skip = RECOVERY_SKIP_MS[this.recoveries++] ?? 0;
+    this.position += skip;
+    try {
+      this.player.loadVideoById({
+        videoId: this.videoId,
+        startSeconds: this.position / 1000,
+      });
+    } catch {
+      return false;
+    }
+    return true;
+  }
+
   warmUp(): void {
     this.setMuted(true);
     this.seek(0);
@@ -220,14 +260,18 @@ export class YouTubeSource implements AudioSource<string> {
   }
 
   play(): void {
+    this.wantPlaying = true;
     this.player?.playVideo();
   }
 
   pause(): void {
+    this.wantPlaying = false;
     this.player?.pauseVideo();
   }
 
   seek(sourceTimeMs: number): void {
+    this.position = sourceTimeMs;
+    if (sourceTimeMs === 0) this.recoveries = 0;
     this.player?.seekTo(sourceTimeMs / 1000, true);
   }
 
@@ -239,6 +283,7 @@ export class YouTubeSource implements AudioSource<string> {
     if (!this.player || this.state() !== "playing") return null;
     this.sample.perf = performance.now();
     this.sample.sourceTime = this.player.getCurrentTime() * 1000;
+    this.position = this.sample.sourceTime;
     this.sample.rate = this.player.getPlaybackRate() || 1;
     return this.sample;
   }

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { summarizeTiming } from "../game/session.ts";
-import { ui } from "../i18n/pt-BR.ts";
+import { ui } from "../i18n/index.ts";
 import { rankingDetail, timingCorrection } from "./results.tsx";
 
 test("provisional ranking distinguishes finished peers from peers still playing", () => {

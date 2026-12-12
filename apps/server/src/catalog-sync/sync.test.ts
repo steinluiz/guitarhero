@@ -94,7 +94,7 @@ test("inspects a folder and explains what is missing", () => {
   expect(folder.cover).toBe("album.jpg");
   expect(folder.ini.name).toBe("Lovers Rock");
   expect(() => inspectFolder(new Map([["notes.chart", encode("")]]))).toThrow(
-    /áudio do chart/,
+    /chart's audio/,
   );
 });
 
@@ -107,7 +107,7 @@ test("parses YouTube links and ids", () => {
   expect(parseVideoId("https://youtu.be/4K9yi0jdm4M")).toBe("4K9yi0jdm4M");
   expect(parseVideoId("r0xTqwKMOyk")).toBe("r0xTqwKMOyk");
   expect(parseVideoId("not a video")).toBeNull();
-  expect(slug("Não Allowed (Live!)")).toBe("nao-allowed-live");
+  expect(slug("Café Allowed (Live!)")).toBe("cafe-allowed-live");
 });
 
 const CATALOG = `export const SONGS = [

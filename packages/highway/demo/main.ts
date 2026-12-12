@@ -23,7 +23,7 @@ export async function startDemo(chart: Chart, makeEngine: () => Engine) {
   const phaseSelect = document.querySelector<HTMLSelectElement>("#phase");
   const start = document.querySelector<HTMLButtonElement>("#start");
   if (!template || !phaseSelect || !start)
-    throw new Error("Controles da pista ausentes.");
+    throw new Error("Highway controls are missing.");
   const select = phaseSelect;
   const highway = await createHighway({ canvas: template });
   const { canvas } = highway;

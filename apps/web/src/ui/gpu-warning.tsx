@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ui } from "../i18n/index.ts";
 
 const dismissKey = "palco.gpuWarningDismissed";
 
@@ -14,19 +15,18 @@ export function GpuWarning() {
   return (
     <div className="gpu-warning" role="alert">
       <span>
-        <b>Aceleração de hardware desligada.</b> Ative a aceleração gráfica no
-        navegador para jogar com mais fluidez.
+        <b>{ui.gpuOff}</b> {ui.gpuHint}
       </span>
       <button
         type="button"
         className="ghost"
-        aria-label="Fechar aviso"
+        aria-label={ui.dismissWarning}
         onClick={() => {
           setDismissed(true);
           try {
             localStorage.setItem(dismissKey, "1");
           } catch {
-            // O aviso continua fechado nesta página se o armazenamento estiver bloqueado.
+            // The warning stays dismissed on this page if storage is blocked.
           }
         }}
       >

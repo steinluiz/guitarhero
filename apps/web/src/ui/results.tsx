@@ -5,7 +5,7 @@ import {
   type HitTiming,
   TIMING_CENTER_MS,
 } from "../game/index.ts";
-import { scoreText, ui } from "../i18n/pt-BR.ts";
+import { scoreText, ui } from "../i18n/index.ts";
 
 /** Below this many hits, or this many ms, a correction is just noise. */
 const MIN_TIMING_HITS = 20;

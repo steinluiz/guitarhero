@@ -1,3 +1,8 @@
+import {
+  actionFor,
+  DEFAULT_BINDINGS,
+  type KeyBindings,
+} from "../input/bindings.ts";
 import type { Settings } from "../storage/index.ts";
 import type { AudioSource } from "./source.ts";
 
@@ -7,16 +12,19 @@ export class VolumeController {
   private readonly audio: Pick<AudioSource, "setVolume">;
   private readonly settings: VolumeSettings;
   private readonly onChange: (() => void) | undefined;
+  private readonly bindings: () => KeyBindings;
   private target: EventTarget | null = null;
 
   constructor(
     audio: Pick<AudioSource, "setVolume">,
     settings: VolumeSettings,
     onChange?: () => void,
+    bindings: () => KeyBindings = () => DEFAULT_BINDINGS,
   ) {
     this.audio = audio;
     this.settings = settings;
     this.onChange = onChange;
+    this.bindings = bindings;
     this.audio.setVolume(this.volume);
   }
 
@@ -56,10 +64,9 @@ export class VolumeController {
   private readonly onKey = (event: Event): void => {
     const key = event as KeyboardEvent;
     if ((key.target as Element | null)?.matches?.('input[type="text"]')) return;
-    if (key.key === "-" || key.code === "NumpadSubtract")
-      this.set(this.volume - 5);
-    else if (key.key === "+" || key.key === "=" || key.code === "NumpadAdd")
-      this.set(this.volume + 5);
-    else if (key.code === "KeyM") this.toggleMute();
+    const action = actionFor(this.bindings(), key.code);
+    if (action === "volumeDown") this.set(this.volume - 5);
+    else if (action === "volumeUp") this.set(this.volume + 5);
+    else if (action === "mute") this.toggleMute();
   };
 }

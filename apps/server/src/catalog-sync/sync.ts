@@ -53,13 +53,11 @@ export async function measure(
         return path;
       }),
     );
-    onProgress?.("Baixando o áudio do vídeo…");
+    onProgress?.("Downloading the video's audio…");
     const video = await downloadAudio(videoId, temp, (attempt) =>
-      onProgress?.(
-        `O YouTube recusou (tentativa ${attempt}), tentando de novo…`,
-      ),
+      onProgress?.(`YouTube refused (attempt ${attempt}), trying again…`),
     );
-    onProgress?.("Comparando os áudios…");
+    onProgress?.("Comparing the audio…");
     const [chartAudio, videoAudio] = await Promise.all([
       decode(stems),
       decode([video]),
@@ -69,7 +67,7 @@ export async function measure(
     const alignment = align(chartEnv, videoEnv, MAX_LAG_S * ENVELOPE_RATE);
     if (!alignment)
       throw new SyncError(
-        "Não encontrei a música no vídeo. É a mesma versão da música?",
+        "Couldn't find the song in the video. Is it the same version of the song?",
       );
     const { fit, windows } = alignment;
     const durationS = chartAudio.length / SAMPLE_RATE;
@@ -134,10 +132,10 @@ export function suggestId(folder: ChartFolder): string {
 function syncFields(result: SyncResult, date: string): string[] {
   const rate = result.videoRate !== 1;
   return [
-    `    // Sincronizado automaticamente em ${date} (resíduo ${Math.round(result.residualMs)} ms).`,
+    `    // Synced automatically on ${date} (residual ${Math.round(result.residualMs)} ms).`,
     ...(rate
       ? [
-          "    // videoRate corrige a diferença de velocidade entre o vídeo e o chart.",
+          "    // videoRate corrects the speed difference between the video and the chart.",
         ]
       : []),
     `    offsetMs: ${result.offsetMs},`,
@@ -165,7 +163,9 @@ export function editCatalog(
     const end = text.indexOf("    chart: ", start);
     const close = text.indexOf("\n  },", start);
     if (videoLine < 0 || end < 0 || end > close || videoLine > end)
-      throw new SyncError(`Não entendi a entrada "${id}" no catálogo.`);
+      throw new SyncError(
+        `Couldn't understand the entry "${id}" in the catalog.`,
+      );
     const block = text.slice(start, close);
     const value = (key: string) =>
       new RegExp(`\\n    ${key}: (.+),`).exec(`\n${block}`)?.[1] ?? '""';
@@ -192,7 +192,7 @@ export function editCatalog(
       },
     };
   }
-  if (!folder.cover) throw new SyncError("Falta album.jpg ou album.png.");
+  if (!folder.cover) throw new SyncError("album.jpg or album.png is missing.");
   const ini = folder.ini;
   const year = Number.parseInt((ini.year ?? "").replace(/\D+/g, ""), 10);
   const clean = (value: string | undefined, fallback: string) =>
@@ -225,7 +225,8 @@ export function editCatalog(
     "  },",
   ].join("\n");
   const close = text.lastIndexOf("\n];");
-  if (close < 0) throw new SyncError("Não achei o fim da lista no catálogo.");
+  if (close < 0)
+    throw new SyncError("Couldn't find the end of the list in the catalog.");
   return {
     source: `${text.slice(0, close)}\n${lines}${text.slice(close)}`,
     entry,
@@ -246,9 +247,9 @@ export async function saveToCatalog(
 ): Promise<{ entry: CatalogEntry; added: boolean }> {
   if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(id))
     throw new SyncError(
-      `Id inválido: "${id}". Use letras minúsculas, números e hífens.`,
+      `Invalid id: "${id}". Use lowercase letters, numbers and hyphens.`,
     );
-  if (id === "custom") throw new SyncError('"custom" é um id reservado.');
+  if (id === "custom") throw new SyncError('"custom" is a reserved id.');
   const date = new Date().toISOString().slice(0, 10);
   const edit = editCatalog(
     await Bun.file(paths.catalog).text(),

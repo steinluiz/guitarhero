@@ -10,16 +10,18 @@ import { itemAt } from "./layout.ts";
 import { HighwayUnsupportedError } from "./renderer.ts";
 
 export const HUD_FONT = "Oswald, Inter, system-ui, sans-serif";
+/** Digit-group separators baked after the ten digits, in atlas order. */
+const SEPARATORS = ".,\u00a0";
 
 // A changing BitmapText rebuilds its internal Graphics and glyph layout. Bake
-// the eleven numeric glyphs once, then only move sprites and swap atlas frames.
+// the numeric glyphs once, then only move sprites and swap atlas frames.
 export function numericAtlas(size: number, weight: string, family = HUD_FONT) {
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new HighwayUnsupportedError();
   const resolution = 2,
     cell = size * 2,
-    chars = "0123456789.";
+    chars = "0123456789.,\u00a0";
   canvas.width = cell * chars.length * resolution;
   canvas.height = cell * resolution;
   ctx.scale(resolution, resolution);
@@ -62,6 +64,8 @@ export class Counter extends Container {
   private readonly align: "center" | "left" | "right";
   private readonly ownsAtlas: boolean;
   private value = -1;
+  /** Atlas index of the digit-group separator: 10 is ".", 11 ",", 12 a no-break space. */
+  private separator = 10;
 
   constructor(
     size: number,
@@ -106,6 +110,28 @@ export class Counter extends Container {
       if (grouped && i % 3 === 2) this.separators.push(make(10));
     }
   }
+  setSeparator(separator: "." | "," | "\u00a0") {
+    const index = SEPARATORS.indexOf(separator) + 10;
+    if (index === this.separator) return;
+    this.separator = index;
+    const texture = itemAt(this.atlas.glyphs, index).texture;
+    for (const sprite of this.separators) sprite.texture = texture;
+    this.relayout();
+  }
+  setAffixes(prefix: string, suffix: string) {
+    if (this.prefix.text === prefix && this.suffix.text === suffix) return;
+    this.prefix.text = prefix;
+    this.suffix.text = suffix;
+    this.prefix.visible = !!prefix;
+    this.suffix.visible = !!suffix;
+    this.relayout();
+  }
+  /** Lay the counter out again, for new words or a new separator. */
+  private relayout() {
+    const value = this.value;
+    this.value = -1;
+    this.setValue(Math.max(0, value));
+  }
   setValue(value: number) {
     value = Math.round(value);
     if (value === this.value) return;
@@ -125,7 +151,7 @@ export class Counter extends Container {
       if (this.grouped && used % 3 === 0 && n > 0) {
         const dot = itemAt(this.separators, points++);
         dot.visible = true;
-        left -= itemAt(this.atlas.glyphs, 10).advance;
+        left -= itemAt(this.atlas.glyphs, this.separator).advance;
         dot.x = left - 1;
       }
     } while (n > 0 && used < this.digits.length);
