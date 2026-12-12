@@ -68,7 +68,6 @@ export const ui = {
   powerLabel: "Poder",
   power: "usar o poder (com 50% ou mais)",
   escape: "pausar ou continuar (no multiplayer: sair)",
-  offsetKeys: "ajustam o offset (só em “Outra música”)",
   settings: "Ajustes",
   hitShake: "Tremida ao acertar",
   hitShakes: {

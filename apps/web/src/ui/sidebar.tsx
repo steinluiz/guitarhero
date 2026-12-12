@@ -211,11 +211,6 @@ export function Controls() {
         <li>
           <kbd>Esc</kbd> {ui.escape}
         </li>
-        <li>
-          <kbd>↑</kbd>
-          <kbd>↓</kbd> <kbd>PgUp</kbd>
-          <kbd>PgDn</kbd> {ui.offsetKeys}
-        </li>
       </ul>
     </div>
   );

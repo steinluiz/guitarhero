@@ -113,23 +113,27 @@ export function makeArt() {
         polish(-23, 0, "white", "#f4f4fa", shade(color, 0.5)),
       );
       if (star) {
-        ctx.shadowColor = css(POWER);
-        ctx.shadowBlur = 10;
+        // A star-phrase note is the normal note with a blue light in its
+        // center and a blue rim; the pulsing halo around it is drawn live.
+        const power = css(POWER);
+        const core = ctx.createRadialGradient(0, -12, 0, 0, -12, 30);
+        core.addColorStop(0, "#ffffff");
+        core.addColorStop(0.35, power);
+        core.addColorStop(1, `${power}00`);
+        ctx.save();
+        ctx.shadowColor = power;
+        ctx.shadowBlur = 16;
+        ellipse(-12, 30, 14, core);
+        ctx.restore();
+        ctx.save();
         ctx.beginPath();
-        for (let point = 0; point < 10; point++) {
-          const angle = (point * Math.PI) / 5 - Math.PI / 2;
-          const size = point % 2 ? 19 : 43;
-          ctx.lineTo(Math.cos(angle) * size, Math.sin(angle) * size * 0.75 - 6);
-        }
-        ctx.closePath();
-        ctx.lineWidth = 7;
-        ctx.strokeStyle = "#115070";
+        ctx.ellipse(0, -5, 44, 23, 0, 0, Math.PI * 2);
+        ctx.shadowColor = power;
+        ctx.shadowBlur = 12;
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = power;
         ctx.stroke();
-        ctx.lineWidth = 4;
-        ctx.strokeStyle = css(POWER);
-        ctx.stroke();
-        ctx.fillStyle = "#fff";
-        ctx.fill();
+        ctx.restore();
       }
     });
   }
