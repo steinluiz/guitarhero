@@ -2,7 +2,7 @@
 
 # Rock Hero
 
-A guitar rhythm game for the browser. Hit the notes on five lanes to a YouTube track, play alone or create a room with friends. The catalog includes Mr. Brightside, Scar Tissue and Toxicity.
+A guitar rhythm game for the browser. Hit the notes on five lanes to a YouTube track, play alone or create a room with friends. https://rockhero.site
 
 The site is in English by default. Switch to Portuguese under **Settings → Language**; the choice is saved in the browser.
 
