@@ -1,8 +1,8 @@
 import { RenderContainer, type Renderer } from "pixi.js";
-import { COLORS, itemAt } from "./layout.ts";
+import { COLORS, itemAt, POWER } from "./layout.ts";
 
 const fills = new Map<number, string>(
-  COLORS.map((color) => [color, `#${color.toString(16).padStart(6, "0")}`]),
+  [...COLORS, POWER].map((color) => [color, `#${color.toString(16).padStart(6, "0")}`]),
 );
 
 // Pixi v8.23 has no Canvas MeshPipe. Consume the same four projected

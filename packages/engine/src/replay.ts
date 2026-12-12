@@ -1,6 +1,6 @@
 import { type EngineParams, type Input, isInput, isRecord } from "./input.ts";
 
-export const ENGINE_VERSION = "2.0.0";
+export const ENGINE_VERSION = "3.0.0";
 export const REPLAY_FORMAT_VERSION = 1;
 
 export interface Replay {

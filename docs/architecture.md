@@ -8,7 +8,7 @@ O monorepo usa Bun para executar TypeScript, instalar dependências, rodar teste
 
 `Engine.queue(input)` recebe eventos `down`, `up` e `power` no tempo da música. `Engine.update(t)` avança o estado e emite eventos de acerto, erro, pressão sem nota, mudança de frase ou mudança de poder. A janela de acerto inclui os limites de ±120 ms. `Engine.processUpTo(t, inputs)` reinicia a simulação, reproduz o log até `t` e deixa os eventos futuros na fila. O replay guarda as versões do formato e do engine, o ID do chart, os parâmetros e os comandos.
 
-A renderização lê `engine.liveStats`, uma visão somente leitura reutilizada pelo engine. `engine.stats` devolve uma captura independente que pode ser guardada em resultados, replays de teste e snapshots do React. O engine 2.0.0 quebra o combo em pressões sem nota (sem contar erro na precisão), limita a fração pública de poder a [0, 1] e atribui as frases em uma passagem pelos intervalos e pelas notas.
+A renderização lê `engine.liveStats`, uma visão somente leitura reutilizada pelo engine. `engine.stats` devolve uma captura independente que pode ser guardada em resultados, replays de teste e snapshots do React. O engine 3.0.0 sobe o multiplicador a cada 15 notas de combo em vez de 10 (2x em 15, 3x em 30, 4x em 45). Uma pressão sem nota também falha a frase de estrela em andamento (ou uma cuja primeira nota já está na janela de acerto), e uma frase cuja primeira nota chega com o poder ativo vira notas normais que não carregam nada. O engine 2.0.0 quebra o combo em pressões sem nota (sem contar erro na precisão), limita a fração pública de poder a [0, 1] e atribui as frases em uma passagem pelos intervalos e pelas notas.
 
 ## Navegador
 
