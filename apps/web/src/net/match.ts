@@ -1,4 +1,4 @@
-import { chartId, parseMidiFile } from "@gh/charts";
+import { chartId, parseChartAsset } from "@gh/charts";
 import type { Chart, Input, ReplayOffsets } from "@gh/engine";
 import type { Match, RoomState, ScoresMessage } from "@gh/protocol";
 import { selectDifficulty } from "../../../chart-selection.ts";
@@ -33,7 +33,7 @@ export async function resolveMatchChart(
     const response = await fetch(song.chart, signal ? { signal } : undefined);
     if (!response.ok) throw new Error(missingChart);
     chart = selectDifficulty(
-      parseMidiFile(await response.arrayBuffer()).charts,
+      parseChartAsset(song.chart, await response.arrayBuffer()).charts,
       match.rules.difficulty,
     );
   }
@@ -140,6 +140,9 @@ export function bindMultiplayerGame(binding: MultiplayerBinding): () => void {
           ? { lookaheadMs: options.lookaheadMs }
           : {}),
         videoId: match.song.videoId,
+        videoRate: match.song.custom
+          ? 1
+          : (SONGS.find(({ id }) => id === match.song.id)?.videoRate ?? 1),
         onEnd(result) {
           localResult = result;
           relinquished = {

@@ -18,6 +18,7 @@ import type {
   ScoreboardEntry,
 } from "@gh/highway";
 import type { AudioSource } from "../audio/source.ts";
+import type { GameplayProbe } from "../dev/performance.ts";
 import { GamepadAdapter } from "../input/gamepad.ts";
 import { KeyboardAdapter } from "../input/keyboard.ts";
 import { SongClock } from "./song-clock.ts";
@@ -25,6 +26,7 @@ import { SongClock } from "./song-clock.ts";
 const LOAD_RETRY_MS = 1000;
 const LATE_START_MS = 200;
 const SNAPSHOT_INTERVAL_MS = 250;
+export const TIMING_CENTER_MS = 35;
 const LANES = [0, 1, 2, 3, 4] as const;
 const EMPTY_CHART: Chart = {
   notes: [],
@@ -51,6 +53,7 @@ const browserFrames: FrameScheduler = {
 };
 
 export interface GameSessionOptions {
+  readonly probe?: GameplayProbe;
   readonly audio: AudioSource;
   readonly highway: Highway;
   readonly canvas?: HTMLCanvasElement;
@@ -60,6 +63,8 @@ export interface GameSessionOptions {
   readonly clock?: SongClock;
   /** Called once per frame that had at least one empty press. */
   readonly onOverstrum?: () => void;
+  /** Called once per frame in which a star phrase was completed. */
+  readonly onPhraseComplete?: () => void;
 }
 
 export interface MultiplayerGameHooks {
@@ -78,6 +83,8 @@ export interface StartGameOptions {
   readonly lookaheadMs?: number;
   readonly adjustableOffset?: boolean;
   readonly videoId?: string;
+  /** Video ms per chart ms; see the song catalog. Defaults to 1. */
+  readonly videoRate?: number;
   readonly onEnd?: (result: GameResult) => void;
   readonly onPause?: () => void;
   readonly onOffsetChange?: (offsetMs: number) => void;
@@ -96,6 +103,8 @@ export interface GameResult {
 
 export interface HitTiming {
   readonly count: number;
+  readonly early: number;
+  readonly late: number;
   readonly medianMs: number;
   readonly meanMs: number;
 }
@@ -109,7 +118,13 @@ export function summarizeTiming(deltas: readonly number[]): HitTiming | null {
       ? (sorted[mid] ?? 0)
       : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2;
   const mean = sorted.reduce((sum, value) => sum + value, 0) / sorted.length;
-  return { count: sorted.length, medianMs: median, meanMs: mean };
+  let early = 0;
+  let late = 0;
+  for (const delta of sorted) {
+    if (delta < -TIMING_CENTER_MS) early++;
+    if (delta > TIMING_CENTER_MS) late++;
+  }
+  return { count: sorted.length, medianMs: median, meanMs: mean, early, late };
 }
 
 export interface GameSnapshot {
@@ -126,6 +141,7 @@ export interface RestoreGameOptions {
 }
 
 export class GameSession {
+  private readonly probe: GameplayProbe | undefined;
   readonly clock: SongClock;
   private readonly audio: AudioSource;
   private readonly highway: Highway;
@@ -134,6 +150,7 @@ export class GameSession {
   private readonly frames: FrameScheduler;
   private readonly pads: () => ArrayLike<Gamepad | null>;
   private readonly onOverstrum: (() => void) | undefined;
+  private readonly onPhraseComplete: (() => void) | undefined;
   private readonly keyboard: KeyboardAdapter;
   private readonly gamepad: GamepadAdapter;
   private readonly frameState: Mutable<HighwayFrame>;
@@ -169,6 +186,7 @@ export class GameSession {
   private waiting = true;
 
   constructor(options: GameSessionOptions) {
+    this.probe = options.probe;
     this.audio = options.audio;
     this.highway = options.highway;
     this.canvas = options.canvas;
@@ -181,13 +199,12 @@ export class GameSession {
       (() => globalThis.navigator?.getGamepads?.() ?? NO_GAMEPADS);
     this.clock = options.clock ?? new SongClock();
     this.onOverstrum = options.onOverstrum;
-    this.keyboard = new KeyboardAdapter(
-      (perf) => this.clock.inputTime(perf),
-      (input) => this.receive(input, 1),
+    this.onPhraseComplete = options.onPhraseComplete;
+    this.keyboard = new KeyboardAdapter(this.mapInputTime, (input, timestamp) =>
+      this.receive(input, 1, timestamp),
     );
-    this.gamepad = new GamepadAdapter(
-      (perf) => this.clock.inputTime(perf),
-      (input) => this.receive(input, 2),
+    this.gamepad = new GamepadAdapter(this.mapInputTime, (input, timestamp) =>
+      this.receive(input, 2, timestamp),
     );
     this.frameState = {
       nowMs: 0,
@@ -222,7 +239,7 @@ export class GameSession {
       });
       this.resizeObserver.observe(this.canvas);
     }
-    this.handle = this.frames.request(this.frame);
+    this.requestFrame();
   }
 
   get phase(): HighwayPhase {
@@ -242,6 +259,23 @@ export class GameSession {
 
   resize(width: number, height: number): void {
     this.highway.resize(width, height);
+    this.requestFrame();
+  }
+
+  private requestFrame(): void {
+    if (!this.destroyed && this.handle === null)
+      this.handle = this.frames.request(this.frame);
+  }
+
+  private publish(now: number): void {
+    this.lastSnapshot = now;
+    this.snapshot = {
+      phase: this.phase,
+      mode: this.settings.mode,
+      stats: this.engine.stats,
+      recordedCount: this.recorded.length,
+    };
+    for (const subscriber of this.subscribers) subscriber();
   }
 
   /** Start after the caller has loaded the AudioSource. */
@@ -261,6 +295,7 @@ export class GameSession {
       ...options.offsets,
     };
     this.clock.configureOffsets(this.offsets);
+    this.clock.setVideoRate(options.videoRate ?? 1);
     this.engine = new Engine(this.chart, {
       difficulty: options.difficulty ?? "expert",
       offsets: this.offsets,
@@ -280,6 +315,7 @@ export class GameSession {
       this.keyboardTarget.addEventListener("keydown", this.control);
     }
     this.beginWarmup(this.frames.now());
+    this.requestFrame();
   }
 
   private beginWarmup(now: number): void {
@@ -405,14 +441,18 @@ export class GameSession {
     this.audio.pause();
     this.audio.setMuted(false);
     this.phaseValue = "paused";
+    this.publish(now);
     this.settings.onPause?.();
   }
 
   resume(): void {
     if (this.phase !== "paused") return;
+    this.clearHeld();
     const now = this.frames.now();
     if (this.phaseBeforePause === "loading") this.beginWarmup(now);
     else this.beginCountdown(now + COUNTDOWN_MS, false);
+    this.publish(now);
+    this.requestFrame();
   }
 
   stop(): void {
@@ -426,6 +466,7 @@ export class GameSession {
     this.clearHeld();
     this.phaseValue = "idle";
     this.waiting = true;
+    this.requestFrame();
   }
 
   finish(): void {
@@ -497,29 +538,49 @@ export class GameSession {
   private lastInputTime = -Infinity;
   private lastQueuedTime = -Infinity;
 
-  private receive(input: Input, device: number): void {
+  private readonly mapInputTime = (timestamp: number): number => {
+    if (
+      this.phase === "playing" &&
+      this.clock.stalled(timestamp) &&
+      this.clock.stalled(this.frames.now())
+    ) {
+      const sample = this.audio.sampleTime();
+      if (sample) {
+        this.clock.sample(sample);
+        this.waiting = this.clock.stalled(sample.perf);
+      }
+    }
+    return this.clock.inputTime(timestamp);
+  };
+
+  private receive(input: Input, device: number, timestamp: number): void {
     if (
       this.phase === "idle" ||
       this.phase === "paused" ||
       this.phase === "ended"
     )
       return;
+    const accepting =
+      !this.waiting &&
+      !this.clock.stalled(Math.min(timestamp, this.frames.now()));
     if (input.kind !== "power") {
       const old = this.physical[input.lane] ?? 0;
       const next = input.kind === "down" ? old | device : old & ~device;
       this.physical[input.lane] = next;
       this.held[input.lane] = next !== 0;
       if ((old === 0) === (next === 0)) return;
-      if (input.kind === "down")
+      if (input.kind === "down") {
+        if (this.phase === "playing")
+          this.probe?.press(
+            input.lane,
+            timestamp,
+            this.settings.mode === "play" && accepting,
+          );
         this.highway.pressLane(input.lane, this.frames.now());
+      }
     }
-    if (this.settings.mode === "record") {
-      if (input.kind === "down" && !this.waiting) this.queued.push(input);
-      if (input.kind === "up") this.queued.push(input);
-    } else if (
-      (!this.waiting && !this.clock.stalled(this.frames.now())) ||
-      (input.kind === "up" && this.engaged[input.lane])
-    ) {
+    if (this.settings.mode === "record" && input.kind === "power") return;
+    if (accepting || input.kind === "up") {
       this.queued.push(input);
     }
   }
@@ -559,7 +620,8 @@ export class GameSession {
       if (key.repeat) return;
       if (this.settings.multiplayer) {
         if (this.settings.multiplayer.onQuit?.() !== false) this.complete(true);
-      } else this.pause();
+      } else if (this.phase === "paused") this.resume();
+      else this.pause();
       return;
     }
     const step = OFFSET_KEYS[key.code];
@@ -593,7 +655,14 @@ export class GameSession {
 
   private drainInputs(collected?: Input[]): void {
     if (!this.queued.length) return;
-    this.queued.sort(byTime);
+    for (let index = 1; index < this.queued.length; index++) {
+      const previous = this.queued[index - 1];
+      const current = this.queued[index];
+      if (previous && current && previous.t > current.t) {
+        this.queued.sort(byTime);
+        break;
+      }
+    }
     for (const input of this.queued) {
       if (this.settings.mode === "record") {
         if (input.kind === "down") this.recordStarts[input.lane] = input.t;
@@ -697,16 +766,22 @@ export class GameSession {
     if (t < this.engine.time) return;
     const events = this.engine.update(t);
     if (!events.length) return;
+    let overstrum = false;
     for (const event of events) {
+      this.probe?.judge(event);
+      if (event.type === "overstrum") overstrum = true;
       if (event.type !== "hit") continue;
       const note = this.engine.notes[event.noteIndex];
       if (note) this.hitDeltas.push(event.t - note.t);
     }
     this.highway.pushEvents(events, now);
-    if (events.some((e) => e.type === "overstrum")) this.onOverstrum?.();
+    if (overstrum) this.onOverstrum?.();
+    if (events.some((e) => e.type === "phraseComplete"))
+      this.onPhraseComplete?.();
   }
 
   private readonly frame = (timestamp: number): void => {
+    const start = this.probe ? this.frames.now() : 0;
     this.handle = null;
     this.tick(timestamp);
     if (this.destroyed) return;
@@ -740,18 +815,17 @@ export class GameSession {
     frame.scoreboard = showChart
       ? (this.settings.multiplayer?.scoreboard?.(frame.stats) ?? null)
       : null;
+    const renderStart = this.probe ? this.frames.now() : 0;
     this.highway.render(frame);
-    if (timestamp - this.lastSnapshot >= SNAPSHOT_INTERVAL_MS) {
-      this.lastSnapshot = timestamp;
-      this.snapshot = {
-        phase: this.phase,
-        mode: frame.mode,
-        stats: this.engine.stats,
-        recordedCount: frame.recordedCount,
-      };
-      for (const subscriber of this.subscribers) subscriber();
-    }
-    if (!this.destroyed) this.handle = this.frames.request(this.frame);
+    if (this.phase === "playing" && !this.waiting)
+      this.probe?.frame(start, renderStart);
+    else this.probe?.interrupt();
+    if (
+      this.snapshot.phase !== this.phase ||
+      timestamp - this.lastSnapshot >= SNAPSHOT_INTERVAL_MS
+    )
+      this.publish(timestamp);
+    if (showChart && this.phase !== "paused") this.requestFrame();
   };
 }
 

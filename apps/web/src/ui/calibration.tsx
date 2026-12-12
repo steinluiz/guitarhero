@@ -102,9 +102,10 @@ export function Calibration({
             const sample = audio.sampleTime();
             if (!sample) return null;
             return beatAt(
-              sample.sourceTime +
+              (sample.sourceTime +
                 (ts - sample.perf) * sample.rate -
-                song.offsetMs,
+                song.offsetMs) /
+                (song.videoRate ?? 1),
               beats,
             );
           };
@@ -184,6 +185,7 @@ export function Calibration({
           <button
             type="button"
             className={mode === "input" ? "active" : ""}
+            aria-pressed={mode === "input"}
             onClick={() => switchMode("input")}
           >
             {ui.tapVisual}
@@ -191,6 +193,7 @@ export function Calibration({
           <button
             type="button"
             className={mode === "audio" ? "active" : ""}
+            aria-pressed={mode === "audio"}
             onClick={() => switchMode("audio")}
           >
             {ui.tapAudio}

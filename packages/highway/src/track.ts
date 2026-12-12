@@ -14,7 +14,7 @@ const grain = (() => {
     const width = 0.5 + random() * 2.5;
     const color =
       random() < 0.3
-        ? `rgba(255,190,140,${alpha * 0.35})`
+        ? `rgba(220,215,223,${alpha * 0.17})`
         : `rgba(0,0,0,${alpha * 1.6})`;
     return { x, width, color };
   });
@@ -25,6 +25,13 @@ const grain = (() => {
 export class Track extends Sprite {
   private normal = Texture.EMPTY;
   private powered = Texture.EMPTY;
+  private readonly backdrop: CanvasRenderingContext2D | null;
+
+  constructor(canvas?: HTMLCanvasElement) {
+    super();
+    this.backdrop = canvas?.getContext("2d") ?? null;
+    this.visible = !this.backdrop;
+  }
 
   resize(w: number, h: number, dpr: number, g: Projection) {
     const far = depthScale(1),
@@ -39,9 +46,10 @@ export class Track extends Sprite {
       if (!ctx) throw new HighwayUnsupportedError();
       ctx.scale(canvas.width / w, canvas.height / h);
       const gradient = ctx.createLinearGradient(0, top, 0, bottom);
-      gradient.addColorStop(0, "rgba(24,12,8,0)");
-      gradient.addColorStop(0.22, "rgba(40,21,13,0.94)");
-      gradient.addColorStop(1, "rgba(70,38,22,0.98)");
+      gradient.addColorStop(0, "rgba(6,5,11,0)");
+      gradient.addColorStop(0.16, "rgba(9,8,13,0.98)");
+      gradient.addColorStop(0.62, "#141318");
+      gradient.addColorStop(1, "#050508");
       ctx.fillStyle = gradient;
       ctx.beginPath();
       ctx.moveTo(g.x(far, -1), top);
@@ -74,17 +82,21 @@ export class Track extends Sprite {
       );
       glow.addColorStop(
         0,
-        active ? "rgba(103,232,249,.2)" : "rgba(249,115,22,.18)",
+        active ? "rgba(103,232,249,.23)" : "rgba(176,159,192,.1)",
       );
       glow.addColorStop(1, "transparent");
       ctx.fillStyle = glow;
       ctx.fillRect(0, 0, w, h);
       ctx.restore();
+      ctx.fillStyle = "#050506";
+      ctx.fillRect(g.cx - g.halfW, g.strikeY - 5, g.halfW * 2, 11);
+      ctx.fillStyle = active ? "#67e8f9" : "#d8d2c7";
+      ctx.fillRect(g.cx - g.halfW, g.strikeY - 1, g.halfW * 2, 2);
       for (let i = 1; i < 5; i++) line(-1 + 0.4 * i, 1, "rgba(0,0,0,.35)");
       for (let lane = 0; lane < 5; lane++) {
         const string = ctx.createLinearGradient(0, top, 0, bottom);
         string.addColorStop(0, "rgba(212,212,216,0)");
-        string.addColorStop(1, `rgba(228,228,231,${0.25 + lane * 0.05})`);
+        string.addColorStop(1, `rgba(228,228,231,${0.21 + lane * 0.02})`);
         line(laneX(lane), 1 + lane * 0.35, string);
       }
       const chrome = ctx.createLinearGradient(0, top, 0, bottom);
@@ -94,21 +106,37 @@ export class Track extends Sprite {
       );
       if (!active) chrome.addColorStop(0.6, "rgba(161,161,170,.8)");
       chrome.addColorStop(1, active ? "#67e8f9" : "#f4f4f5");
-      ctx.shadowColor = active ? "#67e8f9" : "rgba(249,115,22,.6)";
-      ctx.shadowBlur = (active ? 18 : 10) * dpr;
-      line(-1, 4, chrome);
-      line(1, 4, chrome);
+      for (const side of [-1, 1]) {
+        line(side * 1.024, 14, "#09080b");
+        line(side * 1.026, 10, chrome);
+        line(side * 1.026, 7, "#28242a");
+        ctx.shadowColor = active ? "#67e8f9" : "#f02623";
+        ctx.shadowBlur = (active ? 18 : 7) * dpr;
+        line(side * 1.026, active ? 4 : 2, active ? "#a3faff" : "#e3422f");
+        ctx.shadowBlur = 0;
+        line(side * 0.997, 1.5, chrome);
+      }
       return Texture.from(canvas);
     };
     this.release();
     this.normal = paint(false);
     this.powered = paint(true);
-    this.texture = this.normal;
+    this.setPower(false);
     this.setSize(w, h);
   }
 
   setPower(active: boolean) {
-    this.texture = active ? this.powered : this.normal;
+    const texture = active ? this.powered : this.normal;
+    if (this.texture === texture) return;
+    this.texture = texture;
+    if (this.backdrop) {
+      const source = texture.source.resource as HTMLCanvasElement;
+      const { canvas } = this.backdrop;
+      if (canvas.width !== source.width) canvas.width = source.width;
+      if (canvas.height !== source.height) canvas.height = source.height;
+      this.backdrop.globalCompositeOperation = "copy";
+      this.backdrop.drawImage(source, 0, 0);
+    }
   }
 
   release() {

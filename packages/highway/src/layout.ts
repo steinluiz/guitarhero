@@ -10,11 +10,33 @@ export function itemAt<T>(items: ArrayLike<T>, index: number): T {
 }
 
 export const COLORS = [
-  0x22c55e, 0xef4444, 0xfacc15, 0x3b82f6, 0xf97316,
+  0x33ed54, 0xff303c, 0xffd419, 0x2685ff, 0xff7617,
 ] as const;
 export const POWER = 0x67e8f9;
 export const laneX = (lane: number) => -0.8 + lane * 0.4;
 export const depthScale = (z: number) => 1 / (1 + z * 2.4);
+
+export class FrameBudget {
+  private last = -Infinity;
+  private slow = 0;
+  private samples = 0;
+  economy = false;
+
+  observe(now: number, playing: boolean) {
+    if (!playing) {
+      this.last = -Infinity;
+      this.samples = this.slow = 0;
+      return;
+    }
+    const elapsed = now - this.last;
+    this.last = now;
+    if (this.economy || elapsed <= 0 || elapsed > 200) return;
+    if (elapsed > 25) this.slow++;
+    if (++this.samples < 60) return;
+    this.economy = this.slow >= 24;
+    this.samples = this.slow = 0;
+  }
+}
 
 export class Projection {
   cx = 0;

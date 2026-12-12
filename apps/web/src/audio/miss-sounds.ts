@@ -4,11 +4,12 @@ import miss3 from "./sfx/miss-3.mp3?url";
 import miss4 from "./sfx/miss-4.mp3?url";
 import miss5 from "./sfx/miss-5.mp3?url";
 import miss6 from "./sfx/miss-6.mp3?url";
+import thunder from "./sfx/thunder.mp3?url";
 
-const URLS = [miss1, miss2, miss3, miss4, miss5, miss6];
+const MISS_URLS = [miss1, miss2, miss3, miss4, miss5, miss6];
 
-/** Plays a random "fumbled note" sound on an empty press. */
-export class MissSounds {
+/** Plays one of a set of short sound effects through its own AudioContext. */
+export class SoundBank {
   private readonly context: AudioContext | null = null;
   private readonly gain: GainNode | null = null;
   private buffers: AudioBuffer[] = [];
@@ -18,11 +19,11 @@ export class MissSounds {
   private readonly volume: () => number;
 
   /** `volume` returns 0..100, read on every play so it follows the slider. */
-  constructor(volume: () => number) {
+  constructor(urls: readonly string[], volume: () => number) {
     this.volume = volume;
     if (typeof AudioContext === "undefined") return;
     try {
-      const context = new AudioContext();
+      const context = new AudioContext({ latencyHint: "interactive" });
       const gain = context.createGain();
       gain.connect(context.destination);
       this.context = context;
@@ -30,7 +31,7 @@ export class MissSounds {
     } catch {
       return;
     }
-    void Promise.all(URLS.map((url) => this.decode(url))).then((buffers) => {
+    void Promise.all(urls.map((url) => this.decode(url))).then((buffers) => {
       if (this.destroyed) return;
       this.buffers = buffers.filter((b): b is AudioBuffer => b !== null);
     });
@@ -77,6 +78,19 @@ export class MissSounds {
     source.start();
   }
 
+  unlock(): void {
+    const context = this.context;
+    if (this.destroyed || this.resuming || context?.state !== "suspended")
+      return;
+    this.resuming = true;
+    void context
+      .resume()
+      .catch(() => {})
+      .finally(() => {
+        this.resuming = false;
+      });
+  }
+
   play(): void {
     const context = this.context;
     const volume = this.volume();
@@ -112,5 +126,19 @@ export class MissSounds {
     this.destroyed = true;
     this.buffers = [];
     void this.context?.close().catch(() => {});
+  }
+}
+
+/** Plays a random "fumbled note" sound on an empty press. */
+export class MissSounds extends SoundBank {
+  constructor(volume: () => number) {
+    super(MISS_URLS, volume);
+  }
+}
+
+/** The thunderclap for a completed star phrase. */
+export class Thunder extends SoundBank {
+  constructor(volume: () => number) {
+    super([thunder], volume);
   }
 }

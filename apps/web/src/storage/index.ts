@@ -8,7 +8,6 @@ export interface Settings {
   songId: string;
   difficulty: Difficulty;
   source: "official" | "imported" | "recorded";
-  speed: number;
   offsets: Record<string, number>;
   customUrl: string;
   mpName: string;
@@ -18,13 +17,24 @@ export interface Settings {
   inputLatencyMs: number;
   visualOffsetMs: number;
   calibrated: boolean;
+  /** How hard the neck punches on a hit. */
+  hitShake: HitShake;
 }
+
+export const HIT_SHAKES = ["off", "weak", "medium", "strong"] as const;
+export type HitShake = (typeof HIT_SHAKES)[number];
+/** Punch multiplier for each level; "medium" is the original strength. */
+export const HIT_SHAKE_SCALE: Record<HitShake, number> = {
+  off: 0,
+  weak: 0.5,
+  medium: 1,
+  strong: 2,
+};
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
   songId: SONGS[0]?.id ?? "",
   difficulty: "medium",
   source: "official",
-  speed: 1.2,
   offsets: {},
   customUrl: "",
   mpName: "",
@@ -34,6 +44,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   inputLatencyMs: 0,
   visualOffsetMs: 0,
   calibrated: false,
+  hitShake: "medium",
 };
 
 export function browserStorage(

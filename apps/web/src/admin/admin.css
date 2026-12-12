@@ -1,0 +1,102 @@
+.admin {
+  min-height: 100%;
+  display: grid;
+  place-items: start center;
+  padding: 48px 16px;
+}
+
+.admin .panel {
+  background: var(--panel);
+}
+
+.admin-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.admin-row input[type="text"] {
+  flex: 1 1 200px;
+}
+
+.admin-picked {
+  font: 400 13px var(--font-text);
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.admin-log {
+  margin: 0;
+  padding: 10px 12px;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.35);
+  font:
+    400 12px / 1.6 ui-monospace,
+    "Cascadia Mono",
+    Consolas,
+    monospace;
+  color: var(--muted);
+}
+
+.admin-result {
+  display: grid;
+  gap: 14px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.admin-song {
+  margin: 0;
+  font: 600 20px var(--font-ui);
+}
+
+.admin-song span {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.admin-result dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 18px;
+  margin: 0;
+  font: 400 14px var(--font-text);
+}
+
+.admin-result dt {
+  color: var(--muted);
+  font: 500 12px var(--font-ui);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  align-self: center;
+}
+
+.admin-result dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin .good {
+  color: #4ade80;
+}
+
+.admin .bad {
+  color: #f87171;
+}
+
+.admin-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--gold);
+  font: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+  text-decoration: underline;
+}

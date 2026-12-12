@@ -13,7 +13,7 @@ const KEY_TO_LANE: Readonly<Record<string, Lane>> = {
   Digit5: 4,
 };
 
-export type InputSink = (input: Input) => void;
+export type InputSink = (input: Input, timestamp: number) => void;
 
 /** Native controls keep their own key activation and editing behavior. */
 function isEditing(target: EventTarget | null): boolean {
@@ -72,18 +72,27 @@ export class KeyboardAdapter {
       const lane = KEY_TO_LANE[code];
       if (lane === undefined || !this.counts[lane]) continue;
       this.counts[lane] = 0;
-      this.onInput({ kind: "up", lane, t: this.mapTime(event.timeStamp) });
+      this.onInput(
+        { kind: "up", lane, t: this.mapTime(event.timeStamp) },
+        event.timeStamp,
+      );
     }
     this.reset();
   };
 
   private handle(event: KeyboardEvent, kind: "down" | "up"): void {
-    if (kind === "down" && isEditing(event.target)) return;
+    const slider = (event.target as Element | null)?.matches?.(
+      'input[type="range"]',
+    );
+    if (kind === "down" && !slider && isEditing(event.target)) return;
     if (event.code === "Space") {
-      if (kind === "down" && !isKeyboardControl(event.target)) {
+      if (kind === "down" && (slider || !isKeyboardControl(event.target))) {
         event.preventDefault();
         if (!event.repeat)
-          this.onInput({ kind: "power", t: this.mapTime(event.timeStamp) });
+          this.onInput(
+            { kind: "power", t: this.mapTime(event.timeStamp) },
+            event.timeStamp,
+          );
       }
       return;
     }
@@ -101,6 +110,9 @@ export class KeyboardAdapter {
       this.counts[lane] = count - 1;
       if (count > 1) return;
     }
-    this.onInput({ kind, lane, t: this.mapTime(event.timeStamp) });
+    this.onInput(
+      { kind, lane, t: this.mapTime(event.timeStamp) },
+      event.timeStamp,
+    );
   }
 }

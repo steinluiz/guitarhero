@@ -80,3 +80,16 @@ test("smooths periodic YouTube-style jitter without frame stalls or jumps", () =
   }
   expect(Math.abs(clock.map(600 * dt) - 600 * dt)).toBeLessThan(15);
 });
+
+test("maps a slower upload back onto chart time with the video rate", () => {
+  const clock = new SongClock({ offsets: { chart: 5000 } });
+  clock.setVideoRate(1.002);
+  clock.reset(0, 0, 1);
+  // The chart starts 5 s into the video, which then runs 0.2% slow:
+  // 100.2 s of video after that point is 100 s of chart.
+  clock.sample({ perf: 105_200, sourceTime: 105_200, rate: 1 });
+  expect(clock.songTime(105_200)).toBeCloseTo(100_000, 6);
+  // An invalid rate falls back to playing the chart unscaled.
+  clock.setVideoRate(Number.NaN);
+  expect(clock.songTime(105_200)).toBe(100_200);
+});

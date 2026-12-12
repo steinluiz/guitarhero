@@ -1,6 +1,10 @@
 import type { PlayerResult, PlayerScore } from "@gh/protocol";
 import { useState } from "react";
-import type { GameResult, HitTiming } from "../game/index.ts";
+import {
+  type GameResult,
+  type HitTiming,
+  TIMING_CENTER_MS,
+} from "../game/index.ts";
 import { scoreText, ui } from "../i18n/pt-BR.ts";
 
 /** Below this many hits, or this many ms, a correction is just noise. */
@@ -8,7 +12,12 @@ const MIN_TIMING_HITS = 20;
 const MIN_TIMING_MS = 8;
 
 export function timingCorrection(timing: HitTiming | null): number | null {
-  if (!timing || timing.count < MIN_TIMING_HITS) return null;
+  if (
+    !timing ||
+    timing.count < MIN_TIMING_HITS ||
+    Math.min(timing.early, timing.late) > timing.count / 4
+  )
+    return null;
   const ms = Math.round(timing.medianMs);
   return Math.abs(ms) >= MIN_TIMING_MS ? ms : null;
 }
@@ -23,14 +32,28 @@ function Timing({
   const [applied, setApplied] = useState(false);
   if (!timing || timing.count < MIN_TIMING_HITS) return null;
   const correction = timingCorrection(timing);
+  const centered = timing.count - timing.early - timing.late;
   return (
     <div className="timing">
+      <div className="timing-counts">
+        <span>
+          {ui.early} <b>{timing.early}</b>
+        </span>
+        <span>
+          ±{TIMING_CENTER_MS} ms <b>{centered}</b>
+        </span>
+        <span>
+          {ui.late} <b>{timing.late}</b>
+        </span>
+      </div>
       <p className="muted">
-        {correction === null
-          ? ui.timingOk
-          : correction > 0
-            ? ui.timingLate(correction)
-            : ui.timingEarly(-correction)}
+        {correction === null && centered < timing.count / 2
+          ? ui.timingMixed
+          : correction === null
+            ? ui.timingOk
+            : correction > 0
+              ? ui.timingLate(correction)
+              : ui.timingEarly(-correction)}
       </p>
       {correction !== null &&
         (applied ? (
@@ -79,7 +102,16 @@ export function SoloResults({
   const record = result.mode === "record";
   return (
     <div id="results" className="overlay">
-      <div className="panel small">
+      <div className="panel small ticket">
+        {!record && (
+          <p className="verdict">
+            {stats.hits > 0 &&
+            stats.maxCombo === stats.hits &&
+            stats.misses === 0
+              ? ui.fullCombo
+              : ui.results}
+          </p>
+        )}
         <h2>{record ? ui.saved : `${title} · ${difficulty}`}</h2>
         <div>
           {record ? (

@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import { startServer } from "../../server/src/transport/server.ts";
@@ -7,7 +8,8 @@ const server = await startServer({ hostname: "127.0.0.1", port: 0 });
 Bun.env.PORT = String(server.server.port);
 try {
   const vite = await createServer({
-    root: new URL("../", import.meta.url).pathname,
+    // fileURLToPath, not .pathname: on Windows that yields "/C:/…".
+    root: fileURLToPath(new URL("../", import.meta.url)),
     server: { host: "127.0.0.1", port: 0, hmr: false, watch: null },
     logLevel: "error",
   });

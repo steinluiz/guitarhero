@@ -13,7 +13,7 @@ export const HUD_FONT = "Oswald, Inter, system-ui, sans-serif";
 
 // A changing BitmapText rebuilds its internal Graphics and glyph layout. Bake
 // the eleven numeric glyphs once, then only move sprites and swap atlas frames.
-export function numericAtlas(size: number, weight: string) {
+export function numericAtlas(size: number, weight: string, family = HUD_FONT) {
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new HighwayUnsupportedError();
@@ -23,13 +23,19 @@ export function numericAtlas(size: number, weight: string) {
   canvas.width = cell * chars.length * resolution;
   canvas.height = cell * resolution;
   ctx.scale(resolution, resolution);
-  ctx.font = `${weight} ${size}px ${HUD_FONT}`;
+  ctx.font = `${weight} ${size}px ${family}`;
   ctx.textBaseline = "middle";
+  const metrics = ctx.measureText("0");
+  const baseline =
+    (cell +
+      metrics.actualBoundingBoxAscent -
+      metrics.actualBoundingBoxDescent) /
+    2;
   ctx.fillStyle = "white";
   const atlas = Texture.from(canvas);
   atlas.source.resolution = resolution;
   const glyphs = Array.from(chars, (char, i) => {
-    ctx.fillText(char, i * cell + 1, cell / 2);
+    ctx.fillText(char, i * cell + 1, baseline);
     const advance = ctx.measureText(char).width;
     const texture = new Texture({
       source: atlas.source,
@@ -59,26 +65,31 @@ export class Counter extends Container {
 
   constructor(
     size: number,
-    weight: "600" | "700" | "800",
+    weight: "400" | "600" | "700" | "800",
     prefix = "",
     suffix = "",
     grouped = false,
     align: "center" | "left" | "right" = "center",
     atlas?: ReturnType<typeof numericAtlas>,
+    fontFamily = HUD_FONT,
   ) {
     super();
     this.grouped = grouped;
     this.align = align;
     this.ownsAtlas = !atlas;
-    this.atlas = atlas ?? numericAtlas(size, weight);
+    this.atlas = atlas ?? numericAtlas(size, weight, fontFamily);
     const style = {
-      fontFamily: HUD_FONT,
+      fontFamily,
       fontWeight: weight,
       fontSize: size,
       fill: 0xffffff,
     };
-    this.prefix = this.addChild(new Text({ text: prefix, style }));
-    this.suffix = this.addChild(new Text({ text: suffix, style }));
+    this.prefix = this.addChild(
+      new Text({ text: prefix, style, resolution: 2 }),
+    );
+    this.suffix = this.addChild(
+      new Text({ text: suffix, style, resolution: 2 }),
+    );
     this.prefix.anchor.y = this.suffix.anchor.y = 0.5;
     this.prefix.visible = !!prefix;
     this.suffix.visible = !!suffix;

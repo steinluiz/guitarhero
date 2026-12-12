@@ -1,8 +1,16 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { type AudioSource, MissSounds, YouTubeSource } from "../audio/index.ts";
+import {
+  type AudioSource,
+  MissSounds,
+  Thunder,
+  YouTubeSource,
+} from "../audio/index.ts";
+import { GameplayProbe } from "../dev/performance.ts";
 import { GameSession } from "../game/index.ts";
 import { ui } from "../i18n/pt-BR.ts";
+import { HIT_SHAKE_SCALE } from "../storage/index.ts";
 import { getSettings } from "./library.ts";
+import { Controls } from "./sidebar.tsx";
 
 export interface Runtime {
   game: GameSession;
@@ -14,9 +22,11 @@ export interface Runtime {
 let initializing = Promise.resolve();
 
 export function Stage({
+  accelerated,
   onReady,
   onError,
 }: {
+  accelerated: boolean;
   onReady: (runtime: Runtime) => void;
   onError: (message: string) => void;
 }) {
@@ -28,6 +38,12 @@ export function Stage({
     let runtime: Runtime | undefined;
     let removeHarness: (() => void) | undefined;
     let missSounds: MissSounds | undefined;
+    let thunder: Thunder | undefined;
+    // Browsers start audio contexts suspended until the first gesture.
+    const unlock = () => {
+      missSounds?.unlock();
+      thunder?.unlock();
+    };
     async function initialize(host: HTMLDivElement) {
       const { createHighway, HighwayUnsupportedError } = await import(
         "@gh/highway"
@@ -35,21 +51,33 @@ export function Stage({
       if (disposed) return;
       const template = document.createElement("canvas");
       template.id = "highway";
-      const highway = await createHighway({ canvas: template }).catch(
-        (error: unknown) => {
-          if (error instanceof HighwayUnsupportedError) {
-            if (!disposed) onError(error.message);
-            return null;
-          }
-          throw error;
-        },
-      );
+      const graphics = import.meta.env.DEV
+        ? new URLSearchParams(location.search).get("graphics")
+        : null;
+      const software =
+        graphics === "software" || (!accelerated && graphics !== "gpu");
+      const backdrop = document.createElement("canvas");
+      backdrop.className = "backdrop";
+      const highway = await createHighway({
+        canvas: template,
+        software,
+        backdrop,
+        // Read every frame, so a settings change applies mid-song.
+        hitShake: () => HIT_SHAKE_SCALE[getSettings().hitShake] ?? 1,
+      }).catch((error: unknown) => {
+        if (error instanceof HighwayUnsupportedError) {
+          if (!disposed) onError(error.message);
+          return null;
+        }
+        throw error;
+      });
       if (!highway) return;
       if (disposed) {
         highway.destroy();
         return;
       }
       const { canvas } = highway;
+      if (canvas.dataset.backend === "canvas") host.appendChild(backdrop);
       host.appendChild(canvas);
       let audio: AudioSource<string> | undefined;
       try {
@@ -64,18 +92,31 @@ export function Stage({
           highway.destroy();
           return;
         }
-        const sounds = new MissSounds(() => {
+        const sfxVolume = () => {
           const { volume, muted } = getSettings();
           return muted ? 0 : volume;
-        });
+        };
+        const sounds = new MissSounds(sfxVolume);
         missSounds = sounds;
+        const clap = new Thunder(sfxVolume);
+        thunder = clap;
+        window.addEventListener("pointerdown", unlock);
+        window.addEventListener("keydown", unlock);
+        const probe =
+          import.meta.env.DEV &&
+          new URLSearchParams(location.search).has("perf")
+            ? new GameplayProbe()
+            : null;
+        if (probe) window.palcoPerf = probe;
         runtime = {
           audio,
           game: new GameSession({
+            ...(probe ? { probe } : {}),
             audio,
             highway,
             canvas,
             onOverstrum: () => sounds.play(),
+            onPhraseComplete: () => clap.play(),
           }),
         };
         onReady(runtime);
@@ -95,6 +136,7 @@ export function Stage({
         }
       } catch (error) {
         missSounds?.destroy();
+        thunder?.destroy();
         audio?.destroy();
         highway.destroy();
         throw error;
@@ -108,11 +150,15 @@ export function Stage({
     return () => {
       disposed = true;
       removeHarness?.();
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+      delete window.palcoPerf;
       runtime?.game.destroy();
       missSounds?.destroy();
+      thunder?.destroy();
       host.replaceChildren();
     };
-  }, [onReady, onError]);
+  }, [onReady, onError, accelerated]);
   return <div className="highway-host" ref={ref} />;
 }
 
@@ -136,11 +182,15 @@ export function SessionOverlay({
       data-phase={phase}
       data-mode={mode}
       data-score={stats.score}
+      data-power={
+        stats.powerActive ? "active" : stats.power >= 0.5 ? "ready" : "charging"
+      }
     >
       {active && phase === "paused" && (
         <div className="overlay" id="pause">
           <div className="panel small">
             <h2>{ui.paused}</h2>
+            <Controls />
             <div className="actions column">
               <button
                 type="button"

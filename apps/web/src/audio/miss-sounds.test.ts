@@ -152,6 +152,26 @@ test("MissSounds follows volume, avoids consecutive repeats and degrades when Au
   }
 });
 
+test("a gesture unlocks feedback silently before the first overstrum", async () => {
+  const env = withFakeAudio({
+    initialState: "suspended",
+    resumeResult: "running",
+  });
+  const sounds = new MissSounds(() => 40);
+  try {
+    sounds.unlock();
+    sounds.unlock();
+    await flush();
+    expect(env.resumeCalls).toBe(1);
+    expect(env.played).toHaveLength(0);
+    sounds.play();
+    expect(env.played).toHaveLength(1);
+  } finally {
+    sounds.destroy();
+    env.restore();
+  }
+});
+
 test("MissSounds resumes once before starting and never queues sounds while blocked", async () => {
   const blocked = withFakeAudio({
     initialState: "suspended",

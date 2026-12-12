@@ -1,5 +1,20 @@
 # Highway rendering on the baseline VPS
 
+## Palco: real-time input and frame pacing
+
+Run `bun run bench:play` for a 16-second slice of Mr. Brightside Expert in headless Chromium at 1280 × 720, with a simulated media clock and real-time DOM key timers. Use `--headed` on a desktop and check the reported renderer. The current [UI captures](ui-screenshots) come from `bun run test:e2e --screenshots`, not the historical comparison fixtures below.
+
+On this shared host, the instrumented `dd31771` baseline used WebGL on SwiftShader. Median frame intervals were 115.1 ms at DPR 1 and 350.1 ms at DPR 2. That run used an 850 CSS-pixel wide stage and scheduled 60 presses, leaving the last half-second empty. The new software path uses Canvas, a 981 CSS-pixel wide stage and a 1× backing store at both display densities. The final harness schedules the entire slice, including two more notes in that last half-second. These are whole-game observations, not an isolated renderer comparison.
+
+| Display DPR | Hits / scheduled | Frame interval p50 / p95 / p99 (ms) | Press to judgment p50 / p95 (ms) | Press to render submission p50 / p95 (ms) |
+|---|---|---|---|---|
+| 1 | 62 / 62 | 17.0 / 45.9 / 106.7 | 7.9 / 31.0 | 9.5 / 41.8 |
+| 2 | 62 / 62 | 16.8 / 38.5 / 92.0 | 6.9 / 36.0 | 9.4 / 45.7 |
+
+Each row is one run. Long frames remain, and the p95 target in [DESIGN.md](../../DESIGN.md) is not demonstrated here. Synthetic timestamps start when the timer creates each event, so they exclude timer delay before dispatch. Judgment includes both hits and empty presses; the hit count is separate. Submission stops when the render call returns, not when pixels appear. These measurements do not cover a physical keyboard, hardware GPU or live YouTube playback.
+
+The following sections document earlier implementations and benchmark setups. For the current backend order and frame budget see [architecture](../architecture.md).
+
 ## Deterministic main-thread cost
 
 Each row covers the same 6,740 playing calls from 0 to 224,633⅓ ms of the bundled Mr. Brightside expert chart. All six runs hit all 1,064 notes. The measured viewport was 1,280 × 720, with an 850 × 686 CSS-pixel highway. Each row used a fresh Chromium 160.0.8195.19 headless shell on the same six-vCPU VPS. The two Pixi runs used WebGL on ANGLE/SwiftShader.
