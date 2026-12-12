@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import {
   DIFFICULTIES,
@@ -25,7 +26,8 @@ const shot = async (page: Page, name: string) => {
   if (Bun.argv.includes("--screenshots"))
     await page.screenshot({
       animations: "disabled",
-      path: new URL(`${name}.png`, screenshots).pathname,
+      // fileURLToPath, not .pathname: on Windows that yields "/C:/…".
+      path: fileURLToPath(new URL(`${name}.png`, screenshots)),
     });
 };
 const codes = ["KeyA", "KeyS", "KeyJ", "KeyK", "KeyL"];

@@ -138,9 +138,6 @@ export function makeArt() {
   const dot = paint(() => ellipse(0, 77, 77, "#fff"));
   const gems = [...COLORS, 0x4b5563].map((color) => gem(color, false));
   const stars = COLORS.map((color) => gem(color, true));
-  // While power is active every note takes the power color.
-  const powerGem = gem(POWER, false);
-  const powerStar = gem(POWER, true);
   const buttons = COLORS.map((color) =>
     Array.from({ length: 4 }, (_, state) =>
       paint(() => {
@@ -319,9 +316,8 @@ export function makeArt() {
     surfaces.push(texture);
     return texture;
   }
-  // Six per state: the five lanes, then the power color. Held ones follow.
   const trails = [false, true].flatMap((held) =>
-    [...COLORS, POWER].map((color) =>
+    COLORS.map((color) =>
       surface(64, 2, (brush) => {
         const gradient = brush.createLinearGradient(0, 0, 64, 0);
         const hue = css(color);
@@ -434,8 +430,6 @@ export function makeArt() {
   );
   return {
     gems,
-    powerGem,
-    powerStar,
     keys,
     trails,
     stars,

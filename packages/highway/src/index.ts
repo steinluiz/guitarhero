@@ -1,7 +1,6 @@
 import { Container, RendererType } from "pixi.js";
 import { makeArt } from "./art.ts";
 import { Effects } from "./effects.ts";
-import { ElectricRails } from "./electric.ts";
 import { Hud } from "./hud.ts";
 import { FrameBudget, Projection } from "./layout.ts";
 import { Lightning } from "./lightning.ts";
@@ -46,12 +45,10 @@ export const createHighway = async ({
     neck = new Container();
   const canvasBackend = renderer.type === RendererType.CANVAS;
   const track = neck.addChild(new Track(canvasBackend ? backdrop : undefined));
-  const rails = new ElectricRails(g);
   const effects = new Effects(art, g, software || canvasBackend),
     notes = new Notes(g, art, canvasBackend),
     hud = new Hud(art);
   neck.addChild(
-    rails.layer,
     notes.beatsLayer,
     notes.tails,
     effects.buttons,
@@ -122,7 +119,6 @@ export const createHighway = async ({
         if (!idle && !effects.reducedMotion)
           lightning.strike(lastChord(f.notes, effects.phraseIndex), f.nowMs);
       }
-      rails.draw(f.nowMs, f.stats.powerActive, idle || effects.reducedMotion);
       lightning.draw(f.nowMs, idle);
       // Scale the neck around the strike line so the buttons stay put.
       neck.pivot.set(g.cx, g.strikeY);

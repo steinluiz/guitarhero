@@ -7,8 +7,6 @@ import type { HighwayFrame } from "./types.ts";
 /** A hit gives the neck a brief zoom toward the strike line. */
 const PUNCH_MS = 90;
 const PUNCH_SCALE = 0.016;
-/** The bar of light along the strike line after a hit. */
-const STRIKE_FLASH_MS = 140;
 
 function sprite(group: Container, texture: Sprite["texture"]) {
   const view = group.addChild(new Sprite(texture));
@@ -32,10 +30,8 @@ export class Effects {
   reducedMotion = false;
   economy = false;
   private lastNow = 0;
-  private readonly strikeFlash: Sprite;
   private punchAt = -Infinity;
   private punchForce = 0;
-  private strikeAt = -Infinity;
   powerAt = -Infinity;
   /** When and which star phrase was last completed, for its lightning. */
   phraseAt = -Infinity;
@@ -45,8 +41,6 @@ export class Effects {
     this.simple = simple;
     this.art = art;
     this.g = g;
-    this.strikeFlash = sprite(this.buttons, art.glow);
-    this.strikeFlash.blendMode = "add";
     this.lanes = COLORS.map((color, i) => {
       const glow = sprite(this.buttons, art.glow);
       glow.blendMode = "add";
@@ -144,7 +138,6 @@ export class Effects {
         this.punchForce =
           this.punchAt === now ? Math.min(1, this.punchForce + 0.25) : 0.6;
         this.punchAt = now;
-        this.strikeAt = now;
       } else if (e.type === "phraseComplete") {
         this.powerAt = now;
         this.phraseAt = now;
@@ -238,16 +231,6 @@ export class Effects {
     const g = this.g,
       now = f.nowMs,
       radius = g.halfW * 0.144;
-    const strike = idle
-      ? 0
-      : Math.max(0, 1 - Math.max(0, now - this.strikeAt) / STRIKE_FLASH_MS);
-    this.strikeFlash.visible = strike > 0;
-    if (strike > 0) {
-      this.strikeFlash.position.set(g.cx, g.strikeY);
-      this.strikeFlash.setSize(g.halfW * 2.6, radius * (0.9 + 0.5 * strike));
-      this.strikeFlash.tint = f.stats.powerActive ? POWER : 0xffffff;
-      this.strikeFlash.alpha = 0.55 * strike * strike;
-    }
     for (let i = 0; i < 5; i++) {
       const l = itemAt(this.lanes, i),
         x = g.x(1, laneX(i));
