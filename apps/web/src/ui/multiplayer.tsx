@@ -21,7 +21,13 @@ import {
   type Library,
   updateSettings,
 } from "./library.ts";
-import { Difficulties, Hint, SongLabel, type Status } from "./menu.tsx";
+import {
+  Difficulties,
+  Hint,
+  SetlistEntry,
+  type Status,
+  setlistGroups,
+} from "./menu.tsx";
 import { rankingDetail } from "./results.tsx";
 import type { Runtime } from "./stage.tsx";
 
@@ -236,9 +242,22 @@ export function Lobby({
       return () => clearTimeout(id);
     }
   }, [copied]);
+  // Keep the room's song in view inside the paper, as the solo setlist does.
+  const list = useRef<HTMLDivElement>(null);
+  const songId = room?.song?.id;
+  useEffect(() => {
+    const box = list.current;
+    const active = box?.querySelector<HTMLElement>(`[data-song="${songId}"]`);
+    if (!box || !active) return;
+    const top = active.offsetTop - box.offsetTop;
+    const bottom = top + active.offsetHeight;
+    if (top < box.scrollTop) box.scrollTop = Math.max(0, top - 32);
+    else if (bottom > box.scrollTop + box.clientHeight)
+      box.scrollTop = bottom - box.clientHeight + 8;
+  }, [songId]);
   if (!room)
     return (
-      <div id="mpJoin" className="span details narrow">
+      <div id="mpJoin" className="span details narrow sheet">
         <div>
           <h1>{ui.friends}</h1>
           <p className="muted">{ui.inviteFriends}</p>
@@ -323,77 +342,131 @@ export function Lobby({
       window.prompt(ui.promptCopy, link);
     }
   }
+  const groups = setlistGroups("");
+  const pick = (id: string) => {
+    if (!host || busy || room.song?.id === id) return;
+    net.send(
+      id === "custom" && custom
+        ? { type: "setSong", chart: custom }
+        : { type: "setSong", catalogId: id },
+    );
+  };
+  const numbers = new Map(
+    groups.flatMap((g) => g.songs).map((item, i) => [item.id, i + 1]),
+  );
   return (
-    <div id="mpRoom" className="span room">
-      <aside className="songlist">
-        <h2>{ui.room}</h2>
-        <div className="roomcode">{room.code}</div>
-        <button
-          type="button"
-          className="copy-invite"
-          onClick={() => copy(room.code)}
+    <div id="mpRoom" className="span">
+      <nav className="songlist sheet" aria-label={ui.songs}>
+        <h2>
+          {ui.setlist}
+          <svg aria-hidden="true" viewBox="0 0 100 90">
+            <path d="M13 44 66 40 86 83 52 6 24 83 91 28 8 38 60 59" />
+          </svg>
+        </h2>
+        {/* Only the host picks; guests follow the same paper, locked. */}
+        <div
+          ref={list}
+          className={host ? "setlist-songs songpick" : "setlist-songs"}
         >
-          {copied ? ui.copied : ui.copy}
-        </button>
-        <h2 className="spaced">{ui.players}</h2>
-        <ul className="players">
-          {room.players.map((p) => (
-            <li key={p.id}>
-              <span
-                className={p.ready || p.id === room.hostId ? "dot on" : "dot"}
-              />
-              <span className="name">
-                {p.name} {p.id === net.id && <small>{ui.you}</small>}
-              </span>
-              {p.id === room.hostId && <span className="tag">{ui.host}</span>}
-            </li>
-          ))}
-        </ul>
-        <button
-          type="button"
-          className="ghost"
-          onClick={() => net.send({ type: "leave" })}
-        >
-          {ui.leave}
-        </button>
-      </aside>
-      <div className="details">
-        <div className="field">
-          <span>{ui.song}</span>
-          {host ? (
-            <ul className="songpick">
-              {[...SONGS, ...(custom ? [{ ...custom, id: "custom" }] : [])].map(
-                (s) => (
-                  <li key={s.id}>
-                    <button
-                      type="button"
-                      data-song={s.id}
-                      aria-pressed={room.song?.id === s.id}
-                      disabled={busy}
-                      className={room.song?.id === s.id ? "active" : ""}
-                      onClick={() =>
-                        net.send(
-                          s.id === "custom" && custom
-                            ? { type: "setSong", chart: custom }
-                            : { type: "setSong", catalogId: s.id },
-                        )
-                      }
-                    >
-                      <SongLabel song={s} />
-                    </button>
+          {groups.map(({ artist, songs }) => (
+            <section key={artist}>
+              <h3>{artist}</h3>
+              <ul>
+                {songs.map((item) => (
+                  <li key={item.id}>
+                    <SetlistEntry
+                      item={{ ...item, artist: item.album || item.artist }}
+                      number={numbers.get(item.id) ?? 0}
+                      active={room.song?.id === item.id}
+                      choose={pick}
+                      disabled={!host || busy}
+                    />
                   </li>
-                ),
-              )}
-            </ul>
-          ) : room.song ? (
-            <div className="songcard">
-              <SongLabel song={room.song} />
-            </div>
-          ) : (
-            <p className="hint">{ui.noSong}</p>
+                ))}
+              </ul>
+            </section>
+          ))}
+          {(custom || room.song?.id === "custom") && (
+            <section>
+              <h3>{ui.otherSongs}</h3>
+              <ul>
+                <li>
+                  <SetlistEntry
+                    item={{
+                      id: "custom",
+                      title: custom?.title ?? room.song?.title ?? ui.custom,
+                      artist: custom?.artist ?? room.song?.artist ?? "",
+                    }}
+                    number={SONGS.length + 1}
+                    active={room.song?.id === "custom"}
+                    choose={pick}
+                    disabled={!host || busy}
+                    symbol="+"
+                  />
+                </li>
+              </ul>
+            </section>
           )}
         </div>
-        <div className="field">
+      </nav>
+      <div className="details song-details room-details">
+        <div className="room-bar">
+          <div className="room-id">
+            <span>{ui.room}</span>
+            <b className="roomcode">{room.code}</b>
+          </div>
+          <button
+            type="button"
+            className="copy-invite"
+            onClick={() => copy(room.code)}
+          >
+            {copied ? ui.copied : ui.copy}
+          </button>
+          <button
+            type="button"
+            className="leave"
+            onClick={() => net.send({ type: "leave" })}
+          >
+            {ui.leave}
+          </button>
+          <div className="roster">
+            <ul className="players" aria-label={ui.players}>
+              {room.players.map((p) => {
+                const isHost = p.id === room.hostId;
+                const ready = isHost || p.ready;
+                return (
+                  <li key={p.id} className={ready ? "ready" : "waiting"}>
+                    <span className={ready ? "dot on" : "dot"} />
+                    <span className="name" title={p.name}>
+                      {p.name}
+                    </span>
+                    {p.id === net.id && <small>{ui.you}</small>}
+                    {isHost && (
+                      <svg
+                        className="crown"
+                        viewBox="0 0 24 18"
+                        role="img"
+                        aria-label={ui.host}
+                      >
+                        <title>{ui.host}</title>
+                        <path d="M2 5l5 4 5-8 5 8 5-4-2 11H4z" />
+                      </svg>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </div>
+        {room.song ? (
+          <div key={room.song.id} className="track-title" aria-live="polite">
+            <h1>{room.song.title}</h1>
+            <p>{room.song.artist}</p>
+          </div>
+        ) : (
+          <p className="track-empty">{host ? ui.choose : ui.noSong}</p>
+        )}
+        <div className="field choose-level">
           <span>{ui.difficulty}</span>
           <Difficulties
             id="mpDiffs"
@@ -403,27 +476,27 @@ export function Lobby({
               : {})}
           />
         </div>
-        <div className="actions">
-          {host ? (
-            <button
-              type="button"
-              className="primary"
-              disabled={busy || !room.song || waiting || !!loadError}
-              onClick={() => net.send({ type: "start" })}
-            >
-              {ui.start}
-            </button>
-          ) : (
-            <button
-              type="button"
-              className={self?.ready ? "primary active" : "primary"}
-              disabled={busy || !room.song || !!loadError}
-              onClick={() => net.send({ type: "ready", ready: !self?.ready })}
-            >
-              {self?.ready ? ui.isReady : ui.ready}
-            </button>
-          )}
-        </div>
+        {host ? (
+          <button
+            type="button"
+            className="primary"
+            id="mpPlay"
+            disabled={busy || !room.song || waiting || !!loadError}
+            onClick={() => net.send({ type: "start" })}
+          >
+            {ui.start}
+          </button>
+        ) : (
+          <button
+            type="button"
+            id="mpPlay"
+            className={self?.ready ? "primary active" : "primary"}
+            disabled={busy || !room.song || !!loadError}
+            onClick={() => net.send({ type: "ready", ready: !self?.ready })}
+          >
+            {self?.ready ? ui.isReady : ui.ready}
+          </button>
+        )}
         <Hint
           id="mpStatus"
           status={

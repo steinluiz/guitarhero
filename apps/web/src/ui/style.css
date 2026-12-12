@@ -326,7 +326,8 @@ button.icon {
 .song-actions button {
   padding-inline: 4px;
 }
-#play {
+#play,
+#mpPlay {
   grid-column: 1 / -1;
   display: flex;
   align-items: center;

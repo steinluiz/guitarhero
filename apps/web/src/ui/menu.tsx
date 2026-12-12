@@ -84,7 +84,7 @@ const fold = (text: string) =>
 const collator = new Intl.Collator("pt-BR", { sensitivity: "base" });
 
 /** Catalog songs matching `query`, one group per artist, both A to Z. */
-function setlistGroups(query: string) {
+export function setlistGroups(query: string) {
   const words = fold(query).split(/\s+/).filter(Boolean);
   const groups = new Map<string, (typeof SONGS)[number][]>();
   for (const song of SONGS) {
@@ -139,18 +139,20 @@ function navigate(event: KeyboardEvent) {
   }
 }
 
-function SetlistEntry({
+export function SetlistEntry({
   item,
   number,
   active,
   choose,
   symbol,
+  disabled = false,
 }: {
   item: { id: string; title: string; artist: string; cover?: string };
   number: number;
   active: boolean;
   choose: (id: string) => void;
   symbol?: string;
+  disabled?: boolean;
 }) {
   return (
     <button
@@ -158,6 +160,7 @@ function SetlistEntry({
       data-song={item.id}
       aria-pressed={active}
       className={active ? "active" : ""}
+      disabled={disabled}
       onClick={() => choose(item.id)}
     >
       <em aria-hidden="true">{String(number).padStart(2, "0")}</em>
