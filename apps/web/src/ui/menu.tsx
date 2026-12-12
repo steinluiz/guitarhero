@@ -196,6 +196,19 @@ export function Menu({
   const fileInput = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState("");
+  const list = useRef<HTMLDivElement>(null);
+  // Keep the chosen song in view inside the paper, including the random
+  // one a visit opens on. Scroll only the list, never the page.
+  useEffect(() => {
+    const box = list.current;
+    const active = box?.querySelector<HTMLElement>(`[data-song="${song.id}"]`);
+    if (!box || !active) return;
+    const top = active.offsetTop - box.offsetTop;
+    const bottom = top + active.offsetHeight;
+    if (top < box.scrollTop) box.scrollTop = Math.max(0, top - 32);
+    else if (bottom > box.scrollTop + box.clientHeight)
+      box.scrollTop = bottom - box.clientHeight + 8;
+  }, [song.id]);
   const groups = useMemo(() => setlistGroups(query), [query]);
   // Numbers follow the full setlist order, so a search keeps them stable.
   const numbers = useMemo(
@@ -294,7 +307,7 @@ export function Menu({
             if (e.key === "Enter" && first) choose(first.id);
           }}
         />
-        <div id="songList" className="setlist-songs">
+        <div id="songList" ref={list} className="setlist-songs">
           {groups.map(({ artist, songs }) => (
             <section key={artist}>
               <h3>{artist}</h3>

@@ -1046,7 +1046,10 @@ dialog .close {
   padding: 0;
 }
 .sheet .setlist-songs h3 {
-  margin: clamp(8px, 1.4dvh, 16px) 0 0 3%;
+  /* Above the ink band of the selected song, with room before it. */
+  position: relative;
+  z-index: 1;
+  margin: clamp(8px, 1.4dvh, 16px) 0 clamp(4px, 0.8dvh, 10px) 3%;
   color: var(--red);
   font: 400 clamp(15px, 1.25vw, 21px) var(--pen);
   letter-spacing: 0.02em;
