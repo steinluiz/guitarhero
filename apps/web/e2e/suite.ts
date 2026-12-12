@@ -732,6 +732,7 @@ export async function runSuite(browser: Browser, base: string) {
     await guest.locator("#mpJoin").waitFor();
     await button(host, ui.leave).click();
     await host.locator("#mpJoin").waitFor();
+    await shot(host, "multiplayer-join");
     await done(guest);
     await done(host);
   }

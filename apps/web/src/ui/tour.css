@@ -383,7 +383,7 @@ dialog .settings h3 {
   gap: 4px;
 }
 .guide kbd,
-#play kbd {
+:is(#play, #mpPlay) kbd {
   background: none;
   border: 1.5px solid currentColor;
   color: inherit;
@@ -484,12 +484,12 @@ dialog .settings h3 {
   flex: 1;
   background: #e3ddcf66;
 }
-#difficulties {
+:is(#difficulties, #mpDiffs) {
   justify-content: center;
   flex-wrap: nowrap;
   gap: 0;
 }
-#difficulties button {
+:is(#difficulties, #mpDiffs) button {
   background: none;
   border: 0;
   border-radius: 0;
@@ -501,14 +501,14 @@ dialog .settings h3 {
   padding: 7px 4px;
   letter-spacing: 0.025em;
 }
-#difficulties button.active {
+:is(#difficulties, #mpDiffs) button.active {
   color: var(--ink);
 }
-#difficulties button:hover:not(.active) {
+:is(#difficulties, #mpDiffs) button:hover:not(.active) {
   color: var(--gold);
   transform: translateY(-2px);
 }
-#difficulties button.active::before {
+:is(#difficulties, #mpDiffs) button.active::before {
   content: "";
   position: absolute;
   inset: 0 -4%;
@@ -518,8 +518,8 @@ dialog .settings h3 {
   transform: rotate(-3deg);
   animation: wipe 0.18s ease-out;
 }
-#play,
-#play:hover:enabled {
+:is(#play, #mpPlay),
+:is(#play, #mpPlay):hover:enabled {
   background: none;
   box-shadow: none;
   border: 0;
@@ -533,8 +533,8 @@ dialog .settings h3 {
   gap: 14px;
   transition: transform 0.18s;
 }
-#play::before,
-#play::after {
+:is(#play, #mpPlay)::before,
+:is(#play, #mpPlay)::after {
   content: "";
   inset: -4% 1%;
   position: absolute;
@@ -543,21 +543,21 @@ dialog .settings h3 {
   z-index: -1;
   transition: background 0.18s;
 }
-#play::after {
+:is(#play, #mpPlay)::after {
   transform: translate(1%, 6%) rotate(1deg);
   z-index: -2;
   background: var(--red);
 }
-#play:hover:enabled {
+:is(#play, #mpPlay):hover:enabled {
   transform: skew(-7deg) scale(1.035);
 }
-#play:hover:enabled::before {
+:is(#play, #mpPlay):hover:enabled::before {
   background: var(--gold);
 }
-#play:active:enabled {
+:is(#play, #mpPlay):active:enabled {
   transform: skew(-7deg) scale(0.97);
 }
-#play kbd {
+:is(#play, #mpPlay) kbd {
   position: absolute;
   right: 11%;
   font: 600 13px var(--font-ui);
@@ -613,22 +613,10 @@ dialog .close {
   padding: 32px;
   border-top: 5px solid var(--accent);
 }
-.layout[data-screen="mp"] #mpRoom {
-  grid-column: 1 / 3;
-  margin-top: 32px;
-  width: 68%;
-  min-height: 440px;
-}
 .layout:not([data-menu="true"]) .video {
   width: 100%;
   border-radius: 0;
   box-shadow: 0 6px 32px #000b;
-}
-.layout[data-screen="mp"]:has(#mpRoom) .video {
-  justify-self: end;
-  width: 58%;
-  min-width: 210px;
-  margin: 80px 0 0;
 }
 .layout:not([data-menu="true"]) :is(.stage, .side) {
   border: 0;
@@ -955,11 +943,10 @@ dialog .close {
   }
   .sheet button .levels,
   .guide,
-  #play kbd {
+  :is(#play, #mpPlay) kbd {
     display: none;
   }
-  .layout[data-menu="true"] .video,
-  .layout[data-screen="mp"]:has(#mpRoom) .video {
+  .layout[data-menu="true"] .video {
     grid-area: 5 / 1;
     margin: 20px auto 8px;
     min-width: 200px;
@@ -977,11 +964,10 @@ dialog .close {
   .track-title p {
     font-size: 18px;
   }
-  .song-details #play {
+  .song-details :is(#play, #mpPlay) {
     min-height: 54px;
   }
-  .layout[data-screen="mp"] .panel.menu > :not(.brand),
-  .layout[data-screen="mp"] #mpRoom {
+  .layout[data-screen="mp"] .panel.menu > :not(.brand) {
     grid-area: 3 / 1;
     max-width: 100%;
     width: 100%;
@@ -1061,12 +1047,330 @@ dialog .close {
   opacity: 0.7;
 }
 
-/* O convite é a ação que traz os amigos: destaque abaixo do código. */
-#mpRoom .copy-invite {
-  border: 1px solid var(--accent);
-  background: #f9731626;
-  color: var(--text);
+/* Joining a room is another sheet of the setlist paper. No song is picked
+   yet, so the video stays hidden (but loaded) until there is a room. */
+.layout[data-screen="mp"]:not(:has(#mpRoom)) .video {
+  visibility: hidden;
+  position: absolute;
+  pointer-events: none;
 }
-#mpRoom .copy-invite:hover:enabled {
-  background: #f9731640;
+.layout[data-screen="mp"] .panel.menu > #mpJoin {
+  grid-area: 3 / 1 / 5 / 3;
+  justify-self: center;
+  width: min(100%, 540px);
+  max-width: none;
+  min-width: min(100%, 380px);
+  gap: clamp(14px, 2.2dvh, 22px);
+  padding: clamp(40px, 6dvh, 64px) clamp(28px, 3.6vw, 52px)
+    clamp(36px, 5dvh, 54px);
+  background: none;
+  border: 0;
+}
+#mpJoin.sheet::after {
+  left: 38%;
+  width: 30%;
+}
+#mpJoin h1 {
+  position: relative;
+  margin: 0 0 4% 1%;
+  color: var(--ink);
+  font: 400 clamp(36px, min(4.4vw, 6.4dvh), 58px) / 1 var(--pen);
+  letter-spacing: -0.04em;
+  text-transform: none;
+  transform: rotate(-2deg);
+}
+#mpJoin h1::after {
+  content: "";
+  position: absolute;
+  left: -4%;
+  bottom: -0.22em;
+  width: 72%;
+  height: 0.16em;
+  background: var(--red);
+  mask: var(--swipe);
+  transform: rotate(-1deg);
+}
+#mpJoin .muted {
+  margin-top: 28px;
+  color: #3a2f27;
+  font: 500 15px / 1.45 var(--font-text);
+}
+#mpJoin .field {
+  color: #211a15b3;
+  font: 400 14px var(--poster);
+  letter-spacing: 0.14em;
+}
+#mpJoin input[type="text"] {
+  padding: 4px 3% 6px;
+  border: 0;
+  border-bottom: 2px solid #211a15a6;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+  font: 400 clamp(20px, 1.7vw, 26px) var(--pen);
+  letter-spacing: normal;
+  text-transform: none;
+}
+#mpJoin input[type="text"]::placeholder {
+  color: #211a1573;
+}
+#mpJoin input[type="text"]:focus {
+  outline: none;
+  border-bottom-color: var(--red);
+}
+#mpJoin .joinrow input {
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+}
+#mpJoin button.primary,
+#mpJoin button.primary:hover:enabled {
+  position: relative;
+  isolation: isolate;
+  min-height: 58px;
+  background: none;
+  color: var(--ink);
+  font: 400 26px var(--poster);
+  letter-spacing: 0.05em;
+  transform: skew(-7deg);
+  transition: transform 0.18s;
+}
+#mpJoin button.primary::before,
+#mpJoin button.primary::after {
+  content: "";
+  position: absolute;
+  inset: -4% 0;
+  z-index: -1;
+  background: var(--accent);
+  mask: var(--swipe);
+}
+#mpJoin button.primary::after {
+  z-index: -2;
+  background: var(--red);
+  transform: translate(1%, 7%) rotate(1deg);
+}
+#mpJoin button.primary:hover:enabled {
+  transform: skew(-7deg) scale(1.03);
+}
+#mpJoin button.primary:disabled {
+  opacity: 0.55;
+}
+#mpJoin .divider {
+  color: #211a15b3;
+  font: 400 13px var(--poster);
+  letter-spacing: 0.14em;
+}
+#mpJoin .divider::before,
+#mpJoin .divider::after {
+  height: 0;
+  background: none;
+  border-top: 1px dashed #211a1566;
+}
+#mpJoin .joinrow button {
+  padding: 0 20px;
+  text-transform: uppercase;
+  border: 0;
+  border-radius: 1px;
+  background: var(--ink);
+  color: var(--gold);
+  font: 400 19px var(--poster);
+  letter-spacing: 0.05em;
+  transform: rotate(-1.5deg);
+}
+#mpJoin .joinrow button:hover:enabled {
+  background: #2a211b;
+}
+#mpJoin .hint {
+  color: #3a2f27;
+  font-size: 14px;
+}
+#mpJoin .hint.error {
+  color: #b3261e;
+}
+@media (max-width: 740px) {
+  .layout[data-screen="mp"] .panel.menu > #mpJoin {
+    grid-area: 3 / 1;
+    width: min(100%, 520px);
+    min-width: 0;
+    margin-top: 16px;
+    padding: 34px 26px 30px;
+  }
+}
+/* A room is the home screen shared: the setlist paper on the left, the
+   video and the song on the right, with the room itself in a strip above. */
+.layout[data-screen="mp"] .panel.menu > #mpRoom {
+  display: contents;
+}
+.sheet .songpick {
+  display: block;
+}
+.sheet button[data-song]:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.room-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 18px;
+  width: 100%;
+  padding-bottom: clamp(10px, 1.8dvh, 18px);
+  border-bottom: 1px solid #e3ddcf33;
+}
+.room-id {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  transform: skew(-7deg);
+}
+.room-id span {
+  color: #e3ddcfaa;
+  font: 400 14px var(--poster);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.room-bar .roomcode {
+  background: none;
+  color: var(--gold);
+  filter: none;
+  text-shadow: 0 3px #000;
+  font: 400 clamp(34px, 4.4dvh, 46px) / 1 var(--poster);
+  letter-spacing: 0.14em;
+}
+.room-bar .copy-invite {
+  position: relative;
+  isolation: isolate;
+  padding: 8px 18px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 17px var(--poster);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  transform: rotate(-2deg);
+}
+.room-bar .copy-invite::before {
+  content: "";
+  position: absolute;
+  inset: -6% -6%;
+  z-index: -1;
+  background: var(--text);
+  mask: var(--swipe);
+}
+.room-bar .copy-invite:hover:enabled {
+  background: none;
+  transform: rotate(-2deg) scale(1.05);
+}
+.room-bar .leave {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: #e3ddcfaa;
+  font: 400 15px var(--poster);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.room-bar .leave:hover:enabled {
+  background: none;
+  color: var(--red);
+}
+.room-bar .roster {
+  width: 100%;
+  display: grid;
+  gap: 6px;
+}
+/* A few players sit centered on one line; the song title shrinks in a room
+   so a full one keeps the start button in view. */
+.room-bar .players {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 24px;
+  width: 100%;
+}
+/* From five players on, two columns keep a full room to four short rows. */
+.room-bar .players:has(li:nth-child(5)) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  text-align: left;
+}
+.room-bar .players li {
+  min-width: 0;
+  gap: 6px;
+  padding: 0;
+  background: none;
+  border: 0;
+  font: 400 clamp(15px, 2dvh, 18px) / 1.25 var(--pen);
+}
+.room-bar .players .name {
+  flex: 0 1 auto;
+}
+.room-bar .players li.waiting .name {
+  opacity: 0.5;
+}
+.room-bar .players small {
+  flex: none;
+  color: #e3ddcf99;
+  font: 400 12px var(--pen);
+}
+.room-bar .dot {
+  background: transparent;
+  border: 1.5px solid #e3ddcf88;
+}
+.room-bar .dot.on {
+  border-color: #22c55e;
+  background: #22c55e;
+}
+.room-bar .crown {
+  flex: none;
+  width: 22px;
+  height: 17px;
+  fill: var(--gold);
+  stroke: #000;
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+  transform: rotate(-10deg) translateY(-2px);
+  filter: drop-shadow(0 0 4px #ffda5166);
+}
+.track-empty {
+  margin: clamp(10px, 3dvh, 30px) 0;
+  color: var(--gold);
+  font: 400 clamp(24px, 3.6dvh, 34px) var(--pen);
+  transform: rotate(-2deg);
+}
+#mpPlay.active::before {
+  background: #55d46a;
+}
+#mpStatus {
+  color: #fff;
+  font-size: 14px;
+}
+#mpStatus.error {
+  color: #ffb693;
+}
+.room-details {
+  padding-top: clamp(8px, 1.4dvh, 24px);
+}
+.room-details .track-title h1 {
+  font-size: clamp(34px, min(4.2vw, 5.6dvh), 66px);
+}
+.room-details .track-title p {
+  font-size: clamp(19px, 2.8dvh, 30px);
+}
+@media (min-width: 741px) {
+  .layout[data-screen="mp"]:has(#mpRoom) .video {
+    width: min(84%, 30dvh, 420px);
+    margin-top: 14px;
+  }
+}
+/* At 320px the volume slider, Calibrar, Ajustes and Controles overflowed:
+   the text labels stay, their icons go. */
+@media (max-width: 360px) {
+  .utilities {
+    gap: 8px;
+  }
+  .utilities > button svg {
+    display: none;
+  }
 }
