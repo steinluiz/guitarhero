@@ -1,18 +1,21 @@
 import { Container, RendererType } from "pixi.js";
 import { makeArt } from "./art.ts";
 import { Effects } from "./effects.ts";
+import { ElectricRails } from "./electric.ts";
 import { Hud } from "./hud.ts";
 import { FrameBudget, Projection } from "./layout.ts";
+import { Lightning } from "./lightning.ts";
 import { Notes } from "./notes.ts";
 import { selectRenderer } from "./renderer.ts";
 import { Track } from "./track.ts";
-import type { Highway, HighwayOptions } from "./types.ts";
+import type { Highway, HighwayFrame, HighwayOptions } from "./types.ts";
 
 export const createHighway = async ({
   canvas: template,
   software = false,
   backdrop,
   maxDpr = 2,
+  hitShake = () => 1,
 }: HighwayOptions): Promise<Highway & { canvas: HTMLCanvasElement }> => {
   const budget = new FrameBudget();
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -37,20 +40,27 @@ export const createHighway = async ({
   );
   const art = makeArt(),
     g = new Projection(),
-    stage = new Container();
+    stage = new Container(),
+    lightning = new Lightning(g, art.glow),
+    // Everything on the fretboard, so a hit can punch it as one piece.
+    neck = new Container();
   const canvasBackend = renderer.type === RendererType.CANVAS;
-  const track = stage.addChild(new Track(canvasBackend ? backdrop : undefined));
+  const track = neck.addChild(new Track(canvasBackend ? backdrop : undefined));
+  const rails = new ElectricRails(g);
   const effects = new Effects(art, g, software || canvasBackend),
     notes = new Notes(g, art, canvasBackend),
     hud = new Hud(art);
-  stage.addChild(
+  neck.addChild(
+    rails.layer,
     notes.beatsLayer,
     notes.tails,
     effects.buttons,
     notes.layer,
     effects.layer,
   );
-  stage.addChild(hud.layer);
+  // The sky flashes behind the neck; the bolts land on its buttons.
+  stage.addChild(lightning.sky, neck, lightning.layer, hud.layer);
+  let phraseAt = -Infinity;
   const renderOptions = { container: stage };
   let width = 0,
     height = 0,
@@ -66,6 +76,7 @@ export const createHighway = async ({
     renderer.resize(w, h, ratio);
     g.resize(w, h);
     hud.resize(w, h, g);
+    lightning.resize(w, h);
     track.resize(w, h, ratio, g);
   }
   const bounds = canvas.getBoundingClientRect();
@@ -106,6 +117,17 @@ export const createHighway = async ({
       track.setPower(!idle && f.stats.powerActive);
       if (!idle) notes.draw(f, effects);
       effects.draw(f, idle);
+      if (effects.phraseAt !== phraseAt) {
+        phraseAt = effects.phraseAt;
+        if (!idle && !effects.reducedMotion)
+          lightning.strike(lastChord(f.notes, effects.phraseIndex), f.nowMs);
+      }
+      rails.draw(f.nowMs, f.stats.powerActive, idle || effects.reducedMotion);
+      lightning.draw(f.nowMs, idle);
+      // Scale the neck around the strike line so the buttons stay put.
+      neck.pivot.set(g.cx, g.strikeY);
+      neck.position.set(g.cx, g.strikeY);
+      neck.scale.set(effects.punch(f.nowMs, idle, hitShake()));
       if (!idle)
         hud.draw(
           f,
@@ -125,6 +147,24 @@ export const createHighway = async ({
     },
   };
 };
+
+/** Lanes of the final chord of a star phrase, where its lightning lands. */
+function lastChord(
+  notes: HighwayFrame["notes"],
+  phrase: number,
+): readonly number[] {
+  let lanes: number[] = [],
+    t = -Infinity;
+  for (const n of notes) {
+    if (n.starPhrase !== phrase) continue;
+    if (n.t > t) {
+      t = n.t;
+      lanes = [];
+    }
+    if (n.t === t) lanes.push(n.lane);
+  }
+  return lanes;
+}
 
 export { HighwayUnsupportedError } from "./renderer.ts";
 export type {

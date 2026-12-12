@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { GameResult } from "../game/index.ts";
+import { SONGS } from "../../../song-catalog.ts";
 import { errorText, invalidVideo, ui } from "../i18n/pt-BR.ts";
 import { isOffsetAdjustable, offsetsFor } from "../storage/index.ts";
 import { Calibration } from "./calibration.tsx";
@@ -132,7 +133,7 @@ export function App({ accelerated }: { accelerated: boolean }) {
         videoId: song.videoId,
         adjustableOffset: adjustable,
         offsets: offsetsFor(settings, song, adjustable),
-        lookaheadMs: settings.speed * 1000,
+        videoRate: SONGS.find(({ id }) => id === song.id)?.videoRate ?? 1,
         onOffsetChange: (value) => changeOffset(song.id, value),
         onEnd: (r) => {
           if (r.mode === "record" && r.recorded.length && song.videoId) {

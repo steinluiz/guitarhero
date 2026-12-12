@@ -1,8 +1,14 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { type AudioSource, MissSounds, YouTubeSource } from "../audio/index.ts";
+import {
+  type AudioSource,
+  MissSounds,
+  Thunder,
+  YouTubeSource,
+} from "../audio/index.ts";
 import { GameplayProbe } from "../dev/performance.ts";
 import { GameSession } from "../game/index.ts";
 import { ui } from "../i18n/pt-BR.ts";
+import { HIT_SHAKE_SCALE } from "../storage/index.ts";
 import { getSettings } from "./library.ts";
 import { Controls } from "./sidebar.tsx";
 
@@ -32,7 +38,12 @@ export function Stage({
     let runtime: Runtime | undefined;
     let removeHarness: (() => void) | undefined;
     let missSounds: MissSounds | undefined;
-    const unlock = () => missSounds?.unlock();
+    let thunder: Thunder | undefined;
+    // Browsers start audio contexts suspended until the first gesture.
+    const unlock = () => {
+      missSounds?.unlock();
+      thunder?.unlock();
+    };
     async function initialize(host: HTMLDivElement) {
       const { createHighway, HighwayUnsupportedError } = await import(
         "@gh/highway"
@@ -51,6 +62,8 @@ export function Stage({
         canvas: template,
         software,
         backdrop,
+        // Read every frame, so a settings change applies mid-song.
+        hitShake: () => HIT_SHAKE_SCALE[getSettings().hitShake] ?? 1,
       }).catch((error: unknown) => {
         if (error instanceof HighwayUnsupportedError) {
           if (!disposed) onError(error.message);
@@ -79,11 +92,14 @@ export function Stage({
           highway.destroy();
           return;
         }
-        const sounds = new MissSounds(() => {
+        const sfxVolume = () => {
           const { volume, muted } = getSettings();
           return muted ? 0 : volume;
-        });
+        };
+        const sounds = new MissSounds(sfxVolume);
         missSounds = sounds;
+        const clap = new Thunder(sfxVolume);
+        thunder = clap;
         window.addEventListener("pointerdown", unlock);
         window.addEventListener("keydown", unlock);
         const probe =
@@ -100,6 +116,7 @@ export function Stage({
             highway,
             canvas,
             onOverstrum: () => sounds.play(),
+            onPhraseComplete: () => clap.play(),
           }),
         };
         onReady(runtime);
@@ -119,6 +136,7 @@ export function Stage({
         }
       } catch (error) {
         missSounds?.destroy();
+        thunder?.destroy();
         audio?.destroy();
         highway.destroy();
         throw error;
@@ -137,6 +155,7 @@ export function Stage({
       delete window.palcoPerf;
       runtime?.game.destroy();
       missSounds?.destroy();
+      thunder?.destroy();
       host.replaceChildren();
     };
   }, [onReady, onError, accelerated]);

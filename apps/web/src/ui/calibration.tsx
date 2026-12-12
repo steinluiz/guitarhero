@@ -102,9 +102,10 @@ export function Calibration({
             const sample = audio.sampleTime();
             if (!sample) return null;
             return beatAt(
-              sample.sourceTime +
+              (sample.sourceTime +
                 (ts - sample.perf) * sample.rate -
-                song.offsetMs,
+                song.offsetMs) /
+                (song.videoRate ?? 1),
               beats,
             );
           };

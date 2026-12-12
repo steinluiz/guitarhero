@@ -20,10 +20,12 @@ import {
 import {
   customChartBytes,
   loadCatalog,
+  loadCatalogSong,
   prepareCustomSong,
   type RoomSong,
 } from "../rooms/catalog.ts";
 import { MatchScoring } from "../scoring/match.ts";
+import { createAdmin } from "./admin.ts";
 import { serveStatic } from "./static.ts";
 
 interface Connection {
@@ -66,6 +68,11 @@ export interface ServerOptions {
   readonly webDist?: URL;
   readonly catalogAssets?: URL;
   readonly limits?: Partial<ServerLimits>;
+  /**
+   * Token for the catalog admin API. Defaults to GH_ADMIN_TOKEN or a random
+   * one when running from source; a built server has no catalog to edit.
+   */
+  readonly adminToken?: string | null;
 }
 
 // The source file lives one level deeper than the bundled entry point.
@@ -142,9 +149,26 @@ export async function startServer(options: ServerOptions = {}) {
   // Keep room for resumed connections when the session budget is full.
   const maxSockets = limits.maxSessions * 2 + 8;
   const webDist = options.webDist ?? webDistPath;
-  const catalog = await loadCatalog(
-    options.catalogAssets ?? (fromSource ? publicPath : webDist),
-  );
+  const catalogAssets =
+    options.catalogAssets ?? (fromSource ? publicPath : webDist);
+  const catalog = await loadCatalog(catalogAssets);
+  const adminToken =
+    options.adminToken !== undefined
+      ? options.adminToken
+      : fromSource
+        ? Bun.env.GH_ADMIN_TOKEN || crypto.randomUUID()
+        : null;
+  const admin = createAdmin({
+    token: adminToken,
+    paths: {
+      catalog: Bun.fileURLToPath(new URL("../song-catalog.ts", appRoot)),
+      publicSongs: Bun.fileURLToPath(new URL("songs/", publicPath)),
+    },
+    // New rooms can pick the song right away, without a restart.
+    async onSaved(entry) {
+      catalog.set(entry.id, await loadCatalogSong(entry, catalogAssets));
+    },
+  });
   const rooms = new Map<string, RoomEntry>();
   const sessions = new Map<string, Session>();
   const tokens = new Map<string, Session>();
@@ -502,9 +526,11 @@ export async function startServer(options: ServerOptions = {}) {
   const server = Bun.serve<Connection>({
     port: options.port ?? Number(Bun.env.PORT ?? 8080),
     ...(options.hostname ? { hostname: options.hostname } : {}),
-    fetch(request, server) {
+    async fetch(request, server) {
       const { pathname } = new URL(request.url);
       if (pathname === "/healthz") return new Response("ok");
+      if (pathname.startsWith("/api/admin/"))
+        return (await admin(request)) ?? new Response(null, { status: 404 });
       if (pathname === "/ws") {
         if (server.pendingWebSockets >= maxSockets)
           return new Response(SERVER_BUSY, { status: 503 });
@@ -565,5 +591,5 @@ export async function startServer(options: ServerOptions = {}) {
     await server.stop(true);
   }
 
-  return { server, stop };
+  return { server, stop, adminToken };
 }

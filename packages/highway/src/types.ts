@@ -71,6 +71,11 @@ export interface HighwayOptions {
   readonly backdrop?: HTMLCanvasElement;
   /** Device pixel ratio cap, default 2 (same as the legacy game). */
   readonly maxDpr?: number;
+  /**
+   * Multiplier for the neck's punch on a hit, read every frame: 0 turns it
+   * off, 1 is the default strength. Defaults to 1.
+   */
+  readonly hitShake?: () => number;
 }
 
 export interface Highway {

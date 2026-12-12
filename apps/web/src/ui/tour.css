@@ -217,7 +217,8 @@ button.active {
   pointer-events: none;
 }
 dialog h2,
-dialog .controls h3 {
+dialog .controls h3,
+dialog .settings h3 {
   font: 400 28px var(--poster);
   text-transform: uppercase;
   margin-right: 30px;
@@ -1006,4 +1007,63 @@ dialog .close {
     animation: none;
     transition: none;
   }
+}
+
+/* Busca da setlist: uma linha de caneta no papel. */
+.setlist-search {
+  width: 100%;
+  margin: 0 0 clamp(6px, 1.2dvh, 14px);
+  padding: 4px 3% 6px;
+  border: 0;
+  border-bottom: 2px solid #211a15a6;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+  font: 400 clamp(18px, 1.6vw, 26px) var(--pen);
+  transform: rotate(-1deg);
+}
+.setlist-search::placeholder {
+  color: #211a1580;
+}
+.setlist-search:focus {
+  outline: none;
+  border-bottom-color: var(--red);
+}
+/* Many songs scroll inside the paper; the bar stays out of the drawing. */
+.sheet .setlist-songs {
+  max-height: min(48dvh, 520px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.sheet .setlist-songs::-webkit-scrollbar {
+  display: none;
+}
+.setlist-songs ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sheet .setlist-songs h3 {
+  margin: clamp(8px, 1.4dvh, 16px) 0 0 3%;
+  color: var(--red);
+  font: 400 clamp(15px, 1.25vw, 21px) var(--pen);
+  letter-spacing: 0.02em;
+  transform: rotate(-1.5deg);
+}
+.setlist-empty {
+  margin: 12px 3%;
+  font: 400 clamp(15px, 1.25vw, 20px) var(--pen);
+  opacity: 0.7;
+}
+
+/* O convite é a ação que traz os amigos: destaque abaixo do código. */
+#mpRoom .copy-invite {
+  border: 1px solid var(--accent);
+  background: #f9731626;
+  color: var(--text);
+}
+#mpRoom .copy-invite:hover:enabled {
+  background: #f9731640;
 }

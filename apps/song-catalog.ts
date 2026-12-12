@@ -1,6 +1,8 @@
 // Catálogo de músicas que aparecem na lista do menu.
-// Para adicionar uma música: coloque notes.mid e a capa em
-// apps/web/public/songs/<id>/ e acrescente uma entrada aqui.
+// Para adicionar uma música, rode com a pasta do chart (Clone Hero) e o vídeo:
+//   bun scripts/sync-song.ts <pasta-do-chart> <url-do-youtube> --write
+// Ele mede offsetMs e videoRate contra o áudio do chart, copia o chart e a
+// capa para apps/web/public/songs/<id>/ e acrescenta a entrada aqui.
 
 export const SONGS = [
   {
@@ -36,12 +38,43 @@ export const SONGS = [
     artist: "System of a Down",
     album: "Toxicity",
     year: 2001,
-    videoId: "iywaBOMvYLI",
-    // ESTIMATIVA, falta calibrar no ?dev: primeira nota do chart em 6,275 s, guitarra no vídeo suposta em ~1,5 s.
-    offsetMs: -4775,
+    videoId: "4K9yi0jdm4M",
+    // Medido contra as faixas da Harmonix: este remaster roda 0,177% mais
+    // devagar, então o vídeo atrasa ~340 ms ao longo da música. videoRate
+    // corrige isso; offsetMs é a diferença no início do chart.
+    offsetMs: -5664,
+    videoRate: 1.00177,
     chart: "/songs/toxicity/notes.mid",
     cover: "/songs/toxicity/album.jpg",
     charter: "Harmonix",
+  },
+  {
+    id: "lovers-rock",
+    title: "Lovers Rock",
+    artist: "TV Girl",
+    album: "French Exit",
+    year: 2014,
+    videoId: "acfYQmCBsz8",
+    // Medido por correlação cruzada do áudio do chart (song.opus) com o do
+    // vídeo: o vídeo começa 2,287 s antes.
+    offsetMs: -2287,
+    chart: "/songs/lovers-rock/notes.chart",
+    cover: "/songs/lovers-rock/album.jpg",
+    charter: "InsaneOwO",
+  },
+  {
+    id: "not-allowed",
+    title: "Not Allowed",
+    artist: "TV Girl",
+    album: "Who Really Cares",
+    year: 2016,
+    videoId: "r0xTqwKMOyk",
+    // Medido por correlação cruzada do áudio do chart (song.opus) com o do
+    // vídeo: o vídeo começa 2,417 s antes.
+    offsetMs: -2417,
+    chart: "/songs/not-allowed/notes.chart",
+    cover: "/songs/not-allowed/album.jpg",
+    charter: "XEntombmentX",
   },
 ];
 

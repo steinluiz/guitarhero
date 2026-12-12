@@ -123,10 +123,21 @@ export async function runSuite(browser: Browser, base: string) {
     await page.clock.install({ time: epoch });
     await page.goto(url);
     await page.locator("#play:enabled").waitFor();
+    // The setlist groups the catalog by artist, A to Z, with the custom song last.
+    const collator = new Intl.Collator("pt-BR", { sensitivity: "base" });
     assert.deepEqual(await page.locator("#songList b").allTextContents(), [
-      ...SONGS.map((s) => s.title),
+      ...[...SONGS]
+        .sort(
+          (a, b) =>
+            collator.compare(a.artist, b.artist) ||
+            collator.compare(a.title, b.title),
+        )
+        .map((s) => s.title),
       ui.custom,
     ]);
+    // Every visit opens on a catalog song, never the custom one.
+    const opening = await page.locator(".track-title h1").textContent();
+    assert(SONGS.some((s) => s.title === opening));
     assert.equal(
       await page
         .locator("#songList img")
@@ -271,7 +282,6 @@ export async function runSuite(browser: Browser, base: string) {
           offsets: { custom: 230 },
           customUrl: "gGdGFtwCNBE",
           volume: 65,
-          speed: 1.6,
         }),
       );
       localStorage.setItem(
@@ -283,6 +293,8 @@ export async function runSuite(browser: Browser, base: string) {
       );
     });
     await page.goto(url);
+    // A visit opens on a random catalog song; the saved custom song is a click away.
+    await page.locator('#songList [data-song="custom"]').click();
     await page
       .locator('#sources [data-source="recorded"].active')
       .waitFor({ state: "attached" });
@@ -292,7 +304,6 @@ export async function runSuite(browser: Browser, base: string) {
     );
     assert.equal(await page.locator("#volume").inputValue(), "65");
     assert.equal(await page.locator("#offset").inputValue(), "230");
-    assert.equal(await page.locator("#speed").inputValue(), "1.6");
     assert(
       await page.evaluate(() =>
         localStorage.getItem("gh:v1:chart:gGdGFtwCNBE:easy"),
@@ -385,6 +396,9 @@ export async function runSuite(browser: Browser, base: string) {
       await page.locator("#offsetField b").textContent(),
       "-1336 ms",
     );
+    // Catalog songs only play their official chart: chart tools are for the custom song.
+    assert.equal(await page.locator("#options").count(), 0);
+    await page.locator('#songList [data-song="custom"]').click();
     for (const extension of ["mid", "midi", "chart"]) {
       const fixture =
         extension === "chart"
@@ -393,9 +407,7 @@ export async function runSuite(browser: Browser, base: string) {
       const file = await Bun.file(
         new URL(fixture, import.meta.url),
       ).arrayBuffer();
-      // Establish a fresh success state even when two files have identical MIDI contents.
       await page.locator("#options").click();
-      await page.locator('#sources [data-source="official"]').click();
       await page.locator("#importFile").setInputFiles({
         name: `test.${extension}`,
         mimeType: "application/octet-stream",
@@ -409,13 +421,14 @@ export async function runSuite(browser: Browser, base: string) {
           ? parseChartFile(new TextDecoder().decode(file))
           : parseMidiFile(file);
       const available = DIFFICULTIES.filter(({ id }) => parsed.charts[id]);
-      assert.equal(
-        await page.locator("#status").textContent(),
-        ui.imported(available.map(({ label }) => label)),
-      );
-      const selected = await page
-        .locator("#difficulties .active")
-        .getAttribute("data-diff");
+      // Two files can import the same difficulties, so wait for the text
+      // rather than for a change.
+      await page
+        .locator("#status", {
+          hasText: ui.imported(available.map(({ label }) => label)),
+        })
+        .waitFor();
+      const selected = await page.locator("#difficulties").inputValue();
       const count = available.find(({ id }) => id === selected);
       assert(count);
       assert.equal(
@@ -530,6 +543,9 @@ export async function runSuite(browser: Browser, base: string) {
     await host.locator('.songpick [data-song="custom"]').click();
     await host.locator('#mpDiffs [data-diff="easy"]').click();
     await guest.locator('#mpDiffs [data-diff="easy"].active').waitFor();
+    // Only the host chooses: the guest sees the same song and difficulty, locked.
+    assert(await guest.locator('#mpDiffs [data-diff="hard"]').isDisabled());
+    assert.equal(await guest.locator(".songpick").count(), 0);
     assert(await button(host, ui.start).isDisabled());
     await button(guest, ui.ready).click();
     await host.getByText(ui.allReady).waitFor();
@@ -955,6 +971,10 @@ export async function runSuite(browser: Browser, base: string) {
     await page.evaluate(() => {
       document.documentElement.dataset.rejectCue = "gGdGFtwCNBE";
     });
+    // A new room seeds a random song; move off it so the next pick is a change.
+    await page.locator(".songpick button.active").waitFor();
+    await page.locator('.songpick [data-song="toxicity"]').click();
+    await page.getByText(ui.inviteOthers).waitFor();
     await page.locator('.songpick [data-song="mr-brightside"]').click();
     await page
       .locator("#mpStatus.error")
@@ -972,7 +992,7 @@ export async function runSuite(browser: Browser, base: string) {
     assert.equal(await page.locator("#status").textContent(), "");
     await page.evaluate(() =>
       window.dispatchEvent(
-        new CustomEvent("test:video-error", { detail: "iywaBOMvYLI" }),
+        new CustomEvent("test:video-error", { detail: "4K9yi0jdm4M" }),
       ),
     );
     assert.equal(await page.locator("#status").textContent(), "");
@@ -980,7 +1000,7 @@ export async function runSuite(browser: Browser, base: string) {
     await phase(page, "playing");
     await page.evaluate(() =>
       window.dispatchEvent(
-        new CustomEvent("test:video-error", { detail: "iywaBOMvYLI" }),
+        new CustomEvent("test:video-error", { detail: "4K9yi0jdm4M" }),
       ),
     );
     await page.keyboard.press("Escape");

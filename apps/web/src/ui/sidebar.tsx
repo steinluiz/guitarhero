@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { type AudioSource, VolumeController } from "../audio/index.ts";
 import { ui } from "../i18n/pt-BR.ts";
-import type { Settings } from "../storage/index.ts";
+import { HIT_SHAKES, type HitShake, type Settings } from "../storage/index.ts";
 import { GpuWarning } from "./gpu-warning.tsx";
 import { getSettings, updateSettings } from "./library.ts";
 
@@ -27,6 +27,7 @@ export function Sidebar({
 }) {
   const [controller, setController] = useState<VolumeController | null>(null);
   const help = useRef<HTMLDialogElement>(null);
+  const prefs = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (!audio) return;
     const { volume, muted } = getSettings();
@@ -102,6 +103,21 @@ export function Sidebar({
           </button>
         )}
         {!playing && (
+          <button
+            type="button"
+            id="settingsButton"
+            onClick={() => prefs.current?.showModal()}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 6h11m4 0h3M3 12h3m4 0h11M3 18h13m4 0h1" />
+              <circle cx="16" cy="6" r="2" />
+              <circle cx="8" cy="12" r="2" />
+              <circle cx="18" cy="18" r="2" />
+            </svg>
+            {ui.settings}
+          </button>
+        )}
+        {!playing && (
           <button type="button" onClick={() => help.current?.showModal()}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <rect x="1" y="5" width="22" height="14" rx="2" />
@@ -133,13 +149,41 @@ export function Sidebar({
             ×
           </button>
           <Controls />
-          <div className="card setup">
-            <details>
-              <summary>{ui.about}</summary>
-              <p className="muted">{ui.offsetHelp}</p>
-            </details>
-          </div>
           {!accelerated && <GpuWarning />}
+        </dialog>
+      )}
+      {!playing && (
+        <dialog ref={prefs} aria-label={ui.settings}>
+          <button
+            type="button"
+            className="close"
+            aria-label={ui.close}
+            onClick={() => prefs.current?.close()}
+          >
+            ×
+          </button>
+          <div className="card settings">
+            <h3>{ui.settings}</h3>
+            <div className="field">
+              <span>{ui.hitShake}</span>
+              <div id="hitShake" className="segmented">
+                {HIT_SHAKES.map((level) => (
+                  <button
+                    type="button"
+                    key={level}
+                    data-shake={level}
+                    aria-pressed={settings.hitShake === level}
+                    className={settings.hitShake === level ? "active" : ""}
+                    onClick={() =>
+                      updateSettings({ hitShake: level as HitShake })
+                    }
+                  >
+                    {ui.hitShakes[level]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
         </dialog>
       )}
     </aside>

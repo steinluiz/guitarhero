@@ -1,6 +1,6 @@
 import { DIFFICULTIES, exportJsonChart } from "@gh/charts";
 import type { Difficulty } from "@gh/engine";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { SONGS } from "../../../song-catalog.ts";
 import { errorText, invalidVideo, ui } from "../i18n/pt-BR.ts";
 import {
@@ -74,10 +74,33 @@ export function Hint({ status, id }: { status: Status; id: string }) {
   );
 }
 
-const setlist = [
-  ...SONGS,
-  { id: "custom", title: ui.custom, artist: ui.youtube },
-];
+/** Lowercase without accents, so "nao" finds "Não". */
+const fold = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+const collator = new Intl.Collator("pt-BR", { sensitivity: "base" });
+
+/** Catalog songs matching `query`, one group per artist, both A to Z. */
+function setlistGroups(query: string) {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  const groups = new Map<string, (typeof SONGS)[number][]>();
+  for (const song of SONGS) {
+    const haystack = fold(`${song.title} ${song.artist} ${song.album}`);
+    if (!words.every((word) => haystack.includes(word))) continue;
+    groups.set(song.artist, [...(groups.get(song.artist) ?? []), song]);
+  }
+  return [...groups]
+    .sort(([a], [b]) => collator.compare(a, b))
+    .map(([artist, songs]) => ({
+      artist,
+      songs: songs.sort((a, b) => collator.compare(a.title, b.title)),
+    }));
+}
+
+const customSong = { id: "custom", title: ui.custom, artist: ui.youtube };
 
 function navigate(event: KeyboardEvent) {
   if (
@@ -116,6 +139,42 @@ function navigate(event: KeyboardEvent) {
   }
 }
 
+function SetlistEntry({
+  item,
+  number,
+  active,
+  choose,
+  symbol,
+}: {
+  item: { id: string; title: string; artist: string; cover?: string };
+  number: number;
+  active: boolean;
+  choose: (id: string) => void;
+  symbol?: string;
+}) {
+  return (
+    <button
+      type="button"
+      data-song={item.id}
+      aria-pressed={active}
+      className={active ? "active" : ""}
+      onClick={() => choose(item.id)}
+    >
+      <em aria-hidden="true">{String(number).padStart(2, "0")}</em>
+      <SongLabel song={item} {...(symbol ? { symbol } : {})} />
+      {active && (
+        <i className="levels" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+          <i />
+          <i />
+        </i>
+      )}
+    </button>
+  );
+}
+
 export function Menu({
   settings: s,
   library,
@@ -136,6 +195,26 @@ export function Menu({
   const offset = offsetsFor(s, song, adjustable).chart;
   const fileInput = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLDialogElement>(null);
+  const [query, setQuery] = useState("");
+  const groups = useMemo(() => setlistGroups(query), [query]);
+  // Numbers follow the full setlist order, so a search keeps them stable.
+  const numbers = useMemo(
+    () =>
+      new Map(
+        setlistGroups("")
+          .flatMap((group) => group.songs)
+          .map((item, index) => [item.id, index + 1]),
+      ),
+    [],
+  );
+  // Catalog songs only play their official chart; chart tools are for the
+  // custom YouTube song.
+  const custom = song.id === "custom";
+  function choose(id: string) {
+    if (id === song.id) return;
+    updateSettings({ songId: id, source: "official" });
+    setStatus({ message: "" });
+  }
   useEffect(() => {
     window.addEventListener("keydown", navigate);
     return () => window.removeEventListener("keydown", navigate);
@@ -200,36 +279,58 @@ export function Menu({
             <path d="M13 44 66 40 86 83 52 6 24 83 91 28 8 38 60 59" />
           </svg>
         </h2>
-        <ul id="songList">
-          {setlist.map((item, index) => (
-            <li key={item.id}>
-              <button
-                type="button"
-                data-song={item.id}
-                aria-pressed={song.id === item.id}
-                className={song.id === item.id ? "active" : ""}
-                onClick={() => {
-                  if (item.id !== song.id) {
-                    updateSettings({ songId: item.id, source: "official" });
-                    setStatus({ message: "" });
-                  }
-                }}
-              >
-                <em aria-hidden="true">{String(index + 1).padStart(2, "0")}</em>
-                <SongLabel song={item} symbol="+" />
-                {song.id === item.id && (
-                  <i className="levels" aria-hidden="true">
-                    <i />
-                    <i />
-                    <i />
-                    <i />
-                    <i />
-                  </i>
-                )}
-              </button>
-            </li>
+        <input
+          id="songSearch"
+          type="search"
+          className="setlist-search"
+          placeholder={ui.searchSongs}
+          aria-label={ui.searchSongs}
+          autoComplete="off"
+          spellCheck={false}
+          value={query}
+          onChange={(e) => setQuery(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            const first = groups[0]?.songs[0];
+            if (e.key === "Enter" && first) choose(first.id);
+          }}
+        />
+        <div id="songList" className="setlist-songs">
+          {groups.map(({ artist, songs }) => (
+            <section key={artist}>
+              <h3>{artist}</h3>
+              <ul>
+                {songs.map((item) => (
+                  <li key={item.id}>
+                    <SetlistEntry
+                      // The artist heads the group, so show the album.
+                      item={{ ...item, artist: item.album || item.artist }}
+                      number={numbers.get(item.id) ?? 0}
+                      active={song.id === item.id}
+                      choose={choose}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+          {groups.length === 0 && (
+            <p className="setlist-empty">{ui.noSongsFound(query)}</p>
+          )}
+          <section>
+            <h3>{ui.otherSongs}</h3>
+            <ul>
+              <li>
+                <SetlistEntry
+                  item={customSong}
+                  number={SONGS.length + 1}
+                  active={song.id === "custom"}
+                  choose={choose}
+                  symbol="+"
+                />
+              </li>
+            </ul>
+          </section>
+        </div>
         <div className="guide">
           <span>
             <kbd>↑</kbd>
@@ -293,30 +394,33 @@ export function Menu({
           {ui.play}
           <kbd>Enter</kbd>
         </button>
-        <button
-          type="button"
-          id="options"
-          onClick={() => editor.current?.showModal()}
-        >
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth="2"
-            fill="none"
-            aria-hidden="true"
+        {custom && (
+          <button
+            type="button"
+            id="options"
+            onClick={() => editor.current?.showModal()}
           >
-            <path d="M2 7h6m5 0h9M2 17h10m5 0h5" />
-            <circle cx="10" cy="7" r="3" />
-            <circle cx="15" cy="17" r="3" />
-          </svg>
-          {ui.trackSettings}
-        </button>
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth="2"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path d="M2 7h6m5 0h9M2 17h10m5 0h5" />
+              <circle cx="10" cy="7" r="3" />
+              <circle cx="15" cy="17" r="3" />
+            </svg>
+            {ui.trackSettings}
+          </button>
+        )}
+        {/* Catalog songs show no chart details, only a failure to load. */}
         <p
           id="sourceHint"
-          className="hint"
-          hidden={source === "official" && !!chart}
+          className={loaded?.error ? "hint error" : "hint"}
+          hidden={!custom && !loaded?.error}
         >
           {hint}
         </p>
@@ -337,22 +441,19 @@ export function Menu({
           <div className="field">
             <span>{ui.chart}</span>
             <div id="sources" className="segmented">
-              {(["official", "recorded", "imported"] as const).map(
-                (id) =>
-                  (id !== "official" || song.chart) && (
-                    <button
-                      type="button"
-                      data-source={id}
-                      aria-pressed={id === source}
-                      key={id}
-                      className={id === source ? "active" : ""}
-                      disabled={!library.charts[id]}
-                      onClick={() => updateSettings({ source: id })}
-                    >
-                      {ui.sources[id]}
-                    </button>
-                  ),
-              )}
+              {(["recorded", "imported"] as const).map((id) => (
+                <button
+                  type="button"
+                  data-source={id}
+                  aria-pressed={id === source}
+                  key={id}
+                  className={id === source ? "active" : ""}
+                  disabled={!library.charts[id]}
+                  onClick={() => updateSettings({ source: id })}
+                >
+                  {ui.sources[id]}
+                </button>
+              ))}
             </div>
             <p className="hint">{hint}</p>
           </div>
@@ -375,22 +476,6 @@ export function Menu({
                 />
               </label>
             )}
-            <label className="field grow">
-              <span>
-                {ui.speed} <b>{s.speed.toFixed(1)} s</b>
-              </span>
-              <input
-                id="speed"
-                type="range"
-                min="0.5"
-                max="2.5"
-                step="0.1"
-                value={s.speed}
-                onChange={(e) =>
-                  updateSettings({ speed: e.currentTarget.valueAsNumber })
-                }
-              />
-            </label>
           </div>
           <div className="actions song-actions">
             <button

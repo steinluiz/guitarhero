@@ -244,11 +244,16 @@ export class Notes {
         v[5] = g.y(near);
         v[6] = g.x(near, x - width);
         v[7] = v[5];
+        // Power recolors every lane: index 5 is the power trail.
+        const power = f.stats.powerActive;
         if (tail instanceof TrailMesh) {
-          tail.texture = itemAt(this.art.trails, n.lane + (n.held ? 5 : 0));
+          tail.texture = itemAt(
+            this.art.trails,
+            (power ? 5 : n.lane) + (n.held ? 6 : 0),
+          );
           tail.project();
         } else {
-          tail.tint = COLORS[n.lane];
+          tail.tint = power ? POWER : COLORS[n.lane];
           tail.held = n.held;
         }
         tail.alpha =
@@ -274,9 +279,14 @@ export class Notes {
         view.alpha =
           z < 0 ? Math.max(0, 1 + z * 44) : Math.min(1, (1 - z) * 12);
         view.position.set(g.x(s, laneX(n.lane)), g.y(s));
-        view.head.texture = star
-          ? itemAt(this.art.stars, n.lane)
-          : itemAt(this.art.gems, n.status === "missed" ? 5 : n.lane);
+        const power = f.stats.powerActive && n.status !== "missed";
+        view.head.texture = power
+          ? star
+            ? this.art.powerStar
+            : this.art.powerGem
+          : star
+            ? itemAt(this.art.stars, n.lane)
+            : itemAt(this.art.gems, n.status === "missed" ? 5 : n.lane);
         view.head.scale.set(r / 48);
         view.halo.visible = star;
         if (star) {

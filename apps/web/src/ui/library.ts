@@ -14,11 +14,16 @@ import { GameStorage, type Settings } from "../storage/index.ts";
 
 const storage = new GameStorage();
 let settings = storage.loadSettings();
-if (
-  settings.songId !== "custom" &&
-  !SONGS.some((s) => s.id === settings.songId)
-)
-  settings.songId = SONGS[0]?.id ?? "";
+// Every visit opens on a random catalog song, never the custom one, and not
+// the one from last time when there is a choice.
+{
+  const choices = SONGS.filter(
+    (s) => s.id !== settings.songId || SONGS.length === 1,
+  );
+  settings.songId =
+    choices[Math.floor(Math.random() * choices.length)]?.id ?? "";
+  storage.saveSettings(settings);
+}
 const listeners = new Set<() => void>();
 export const getSettings = () => settings;
 export function updateSettings(patch: Partial<Settings>) {
@@ -123,11 +128,15 @@ export function useLibrary(s: Settings) {
     imported: imports[song.id]?.charts[s.difficulty],
     recorded,
   };
-  const source = charts[s.source]
-    ? s.source
-    : ((["official", "imported", "recorded"] as const).find(
-        (id) => charts[id],
-      ) ?? s.source);
+  // Catalog songs always play their official chart; only the custom song
+  // offers recorded and imported ones.
+  const source =
+    song.id !== "custom"
+      ? "official"
+      : charts[s.source]
+        ? s.source
+        : ((["imported", "recorded"] as const).find((id) => charts[id]) ??
+          s.source);
   return {
     song,
     charts,

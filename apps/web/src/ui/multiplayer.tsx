@@ -1,5 +1,11 @@
 import type { PlayerResult, PlayerScore, RoomState } from "@gh/protocol";
-import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
+import {
+  type Dispatch,
+  type SetStateAction,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { SONGS } from "../../../song-catalog.ts";
 import { errorText, inviteStatus, scoreText, ui } from "../i18n/pt-BR.ts";
 import {
@@ -82,7 +88,6 @@ export function useMultiplayer(
             input: s.inputLatencyMs,
             visual: s.visualOffsetMs,
           },
-          lookaheadMs: s.speed * 1000,
         };
       },
       onEnd(result) {
@@ -214,6 +219,17 @@ export function Lobby({
 }) {
   const { net, room, status } = mp;
   const [copied, setCopied] = useState(false);
+  // A new room starts on a random catalog song, like the solo menu, so the
+  // host is one click from playing. Once per room: never override a choice.
+  const seeded = useRef<string | null>(null);
+  const isHost = !!room && room.hostId === net.id;
+  useEffect(() => {
+    if (!room || !isHost || room.song || room.state !== "lobby") return;
+    if (seeded.current === room.code) return;
+    seeded.current = room.code;
+    const song = SONGS[Math.floor(Math.random() * SONGS.length)];
+    if (song) net.send({ type: "setSong", catalogId: song.id });
+  }, [room, isHost, net]);
   useEffect(() => {
     if (copied) {
       const id = setTimeout(() => setCopied(false), 1500);
@@ -312,7 +328,11 @@ export function Lobby({
       <aside className="songlist">
         <h2>{ui.room}</h2>
         <div className="roomcode">{room.code}</div>
-        <button type="button" onClick={() => copy(room.code)}>
+        <button
+          type="button"
+          className="copy-invite"
+          onClick={() => copy(room.code)}
+        >
           {copied ? ui.copied : ui.copy}
         </button>
         <h2 className="spaced">{ui.players}</h2>

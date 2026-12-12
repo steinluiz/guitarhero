@@ -4,6 +4,12 @@ import type { Art } from "./art.ts";
 import { COLORS, itemAt, laneX, POWER, type Projection } from "./layout.ts";
 import type { HighwayFrame } from "./types.ts";
 
+/** A hit gives the neck a brief zoom toward the strike line. */
+const PUNCH_MS = 90;
+const PUNCH_SCALE = 0.016;
+/** The bar of light along the strike line after a hit. */
+const STRIKE_FLASH_MS = 140;
+
 function sprite(group: Container, texture: Sprite["texture"]) {
   const view = group.addChild(new Sprite(texture));
   view.anchor.set(0.5);
@@ -26,12 +32,21 @@ export class Effects {
   reducedMotion = false;
   economy = false;
   private lastNow = 0;
+  private readonly strikeFlash: Sprite;
+  private punchAt = -Infinity;
+  private punchForce = 0;
+  private strikeAt = -Infinity;
   powerAt = -Infinity;
+  /** When and which star phrase was last completed, for its lightning. */
+  phraseAt = -Infinity;
+  phraseIndex = -1;
 
   constructor(art: Art, g: Projection, simple: boolean) {
     this.simple = simple;
     this.art = art;
     this.g = g;
+    this.strikeFlash = sprite(this.buttons, art.glow);
+    this.strikeFlash.blendMode = "add";
     this.lanes = COLORS.map((color, i) => {
       const glow = sprite(this.buttons, art.glow);
       glow.blendMode = "add";
@@ -125,9 +140,35 @@ export class Effects {
         lane.hitAt = now;
         lane.hitIndex = e.noteIndex;
         lane.missAt = -Infinity;
-      } else if (e.type === "phraseComplete" || e.type === "powerActivated")
+        // Notes of one chord land together and punch harder than a single.
+        this.punchForce =
+          this.punchAt === now ? Math.min(1, this.punchForce + 0.25) : 0.6;
+        this.punchAt = now;
+        this.strikeAt = now;
+      } else if (e.type === "phraseComplete") {
         this.powerAt = now;
+        this.phraseAt = now;
+        this.phraseIndex = e.phraseIndex;
+      } else if (e.type === "powerActivated") this.powerAt = now;
     }
+  }
+
+  /**
+   * Neck scale around the strike line for the latest hit, 1 at rest.
+   * `strength` is the player's setting; reduced motion turns it off.
+   */
+  punch(now: number, idle: boolean, strength = 1): number {
+    const age = now - this.punchAt;
+    if (
+      idle ||
+      this.reducedMotion ||
+      age < 0 ||
+      age >= PUNCH_MS ||
+      !(strength > 0)
+    )
+      return 1;
+    const decay = 1 - age / PUNCH_MS;
+    return 1 + PUNCH_SCALE * strength * this.punchForce * decay * decay;
   }
 
   private get particles() {
@@ -197,6 +238,16 @@ export class Effects {
     const g = this.g,
       now = f.nowMs,
       radius = g.halfW * 0.144;
+    const strike = idle
+      ? 0
+      : Math.max(0, 1 - Math.max(0, now - this.strikeAt) / STRIKE_FLASH_MS);
+    this.strikeFlash.visible = strike > 0;
+    if (strike > 0) {
+      this.strikeFlash.position.set(g.cx, g.strikeY);
+      this.strikeFlash.setSize(g.halfW * 2.6, radius * (0.9 + 0.5 * strike));
+      this.strikeFlash.tint = f.stats.powerActive ? POWER : 0xffffff;
+      this.strikeFlash.alpha = 0.55 * strike * strike;
+    }
     for (let i = 0; i < 5; i++) {
       const l = itemAt(this.lanes, i),
         x = g.x(1, laneX(i));
