@@ -12,7 +12,6 @@ const art = {
   dot: blank,
   ring: blank,
   buttons: Array.from({ length: 5 }, () => [blank, blank, blank, blank]),
-  keys: Array.from({ length: 5 }, () => blank),
   bursts: Array.from({ length: 16 }, () => blank),
   flames: Array.from({ length: 8 }, () => blank),
 } as unknown as Art;

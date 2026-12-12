@@ -46,7 +46,6 @@ export class Effects {
       glow.blendMode = "add";
       glow.tint = color;
       const button = sprite(this.buttons, itemAt(itemAt(art.buttons, i), 0));
-      const key = sprite(this.buttons, itemAt(art.keys, i));
       const miss = sprite(this.buttons, art.ring);
       miss.tint = 0xff514a;
       const burst = sprite(this.layer, itemAt(art.bursts, 0));
@@ -54,7 +53,6 @@ export class Effects {
       return {
         glow,
         button,
-        key,
         sustaining: false,
         miss,
         burst,
@@ -265,10 +263,6 @@ export class Effects {
       );
       l.button.visible = true;
       l.button.position.set(x, g.strikeY);
-      l.key.visible = !idle;
-      l.key.position.set(x, g.strikeY + radius * 1.32);
-      l.key.scale.set(Math.max(0.52, radius / 54));
-      l.key.alpha = held ? 1 : 0.83;
       const compression = this.reducedMotion ? 0 : pressDip * 0.14;
       l.button.scale.set(radius / 48, (radius / 48) * (1 - compression));
       l.glow.visible = flash > 0;

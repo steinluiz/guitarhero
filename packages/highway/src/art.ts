@@ -1,5 +1,4 @@
 import { CanvasSource, Rectangle, Texture } from "pixi.js";
-import { HUD_FONT } from "./counter.ts";
 import { COLORS, POWER } from "./layout.ts";
 import { HighwayUnsupportedError } from "./renderer.ts";
 
@@ -210,17 +209,6 @@ export function makeArt() {
         }
       }),
     ),
-  );
-  const keys = COLORS.map((color, lane) =>
-    paint(() => {
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.font = `600 24px ${HUD_FONT}`;
-      ctx.shadowColor = "#000";
-      ctx.shadowBlur = 4;
-      ctx.fillStyle = shade(color, 0.74);
-      ctx.fillText("ASJKL".charAt(lane), 0, 0);
-    }),
   );
   const glow = paint(() => {
     const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, 78);
@@ -437,7 +425,6 @@ export function makeArt() {
   return {
     gems,
     powerGem,
-    keys,
     trails,
     stars,
     buttons,
