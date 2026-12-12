@@ -8,7 +8,7 @@ const WHITESPACE = /\s/;
 function tick(value: string | undefined): number {
   const number = Number(value);
   if (!Number.isSafeInteger(number) || number < 0)
-    throw new Error("tick inválido no .chart");
+    throw new Error("invalid tick in the .chart");
   return number;
 }
 
@@ -17,7 +17,7 @@ export function parseChartFile(text: string): ParsedCharts {
     text.length > MAX_CHART_FILE_BYTES ||
     new TextEncoder().encode(text).byteLength > MAX_CHART_FILE_BYTES
   )
-    throw new RangeError("O arquivo .chart é grande demais.");
+    throw new RangeError("The .chart file is too large.");
 
   const sections = new Map<string, string[]>();
   let headerStart = -1;
@@ -65,17 +65,17 @@ export function parseChartFile(text: string): ParsedCharts {
   }
   const resolution = Number(metadata.get("Resolution")) || 192;
   if (!Number.isSafeInteger(resolution) || resolution < 1)
-    throw new Error("resolução inválida no .chart");
+    throw new Error("invalid resolution in the .chart");
   const offset = Number(metadata.get("Offset")) || 0;
   if (!Number.isFinite(offset * 1000))
-    throw new Error("offset inválido no .chart");
+    throw new Error("invalid offset in the .chart");
 
   const tempos: TickTempo[] = [];
   for (const line of sections.get("SyncTrack") ?? []) {
     const match = /^(\d+)\s*=\s*B\s+(\d+)/.exec(line);
     if (!match) continue;
     const bpm = tick(match[2]) / 1000;
-    if (bpm === 0) throw new Error("tempo inválido no .chart");
+    if (bpm === 0) throw new Error("invalid tempo in the .chart");
     tempos.push({ tick: tick(match[1]), bpm });
   }
   const { toSeconds, beatGrid, tempoMap } = makeTiming(

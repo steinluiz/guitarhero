@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { GameResult } from "../game/index.ts";
 import { SONGS } from "../../../song-catalog.ts";
-import { errorText, invalidVideo, ui } from "../i18n/pt-BR.ts";
+import type { GameResult } from "../game/index.ts";
+import { errorText, invalidVideo, ui } from "../i18n/index.ts";
 import { isOffsetAdjustable, offsetsFor } from "../storage/index.ts";
 import { Calibration } from "./calibration.tsx";
 import {
@@ -278,6 +278,11 @@ export function App({ accelerated }: { accelerated: boolean }) {
           screen === "menu" && runtime ? () => show("calibration") : null
         }
       />
+      {!playing && (
+        <aside className="feedback">
+          {ui.feedback} <strong>o_stein</strong>
+        </aside>
+      )}
     </div>
   );
 }

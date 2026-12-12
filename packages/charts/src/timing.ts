@@ -35,7 +35,7 @@ export function makeTiming(
       else high = middle;
     }
     const tempo = entries[low];
-    if (!tempo) throw new Error("mapa de tempo vazio");
+    if (!tempo) throw new Error("empty tempo map");
     return (
       tempo.seconds +
       ((tick - tempo.tick) / resolution) * (60 / tempo.bpm) +
@@ -45,7 +45,7 @@ export function makeTiming(
 
   function beatGrid(lastTick: number): Beat[] {
     const count = Math.floor(lastTick / resolution) + 2;
-    if (count > 1_000_000) throw new RangeError("o chart tem batidas demais");
+    if (count > 1_000_000) throw new RangeError("the chart has too many beats");
     return Array.from({ length: count }, (_, beat) => ({
       t: toSeconds(beat * resolution) * 1000,
       bar: beat % 4 === 0,

@@ -37,7 +37,7 @@ const idArg = take("--id");
 const [source, videoArg] = args;
 if (!source || !videoArg) {
   console.error(
-    "Uso: bun scripts/sync-song.ts <pasta-ou-zip-do-chart> <url-ou-id-do-youtube> [--id <id>] [--write] [--force]",
+    "Usage: bun scripts/sync-song.ts <chart-folder-or-zip> <youtube-url-or-id> [--id <id>] [--write] [--force]",
   );
   process.exit(1);
 }
@@ -45,37 +45,37 @@ if (!source || !videoArg) {
 try {
   const missing = missingTools();
   if (missing.length)
-    throw new SyncError(`Preciso de ${missing.join(" e ")} no PATH.`);
+    throw new SyncError(`I need ${missing.join(" and ")} on the PATH.`);
   const videoId = parseVideoId(videoArg);
-  if (!videoId) throw new SyncError(`Não reconheci o vídeo: ${videoArg}`);
+  if (!videoId) throw new SyncError(`Didn't recognize the video: ${videoArg}`);
   const files = await readSource(resolve(source));
   const { folder, result } = await measure(files, videoId, (message) =>
     console.log(message),
   );
-  console.log(`Referência: ${folder.stems.join(", ")}`);
+  console.log(`Reference: ${folder.stems.join(", ")}`);
   console.log("");
   console.log(`  offsetMs   ${result.offsetMs}`);
   console.log(
     result.videoRate !== 1
-      ? `  videoRate  ${result.videoRate}  (o vídeo deriva ${result.driftMs} ms ao longo da música)`
+      ? `  videoRate  ${result.videoRate}  (the video drifts ${result.driftMs} ms over the song)`
       : "  videoRate  1  (sem deriva)",
   );
   console.log(
-    `  janelas    ${result.inliers} de ${result.windows} na reta, resíduo ${result.residualMs} ms`,
+    `  windows    ${result.inliers} of ${result.windows} on the line, residual ${result.residualMs} ms`,
   );
-  console.log(`  confiança  ${result.confident ? "alta" : "BAIXA"}`);
+  console.log(`  confidence ${result.confident ? "high" : "LOW"}`);
   if (!result.confident)
     console.log(
-      "  O vídeo pode ser outra versão, ter cortes ou uma intro diferente. Prefira outro vídeo.",
+      "  The video may be another version, have cuts or a different intro. Prefer another video.",
     );
   if (!result.embeddable)
-    console.log("  O YouTube não deixa incorporar este vídeo no jogo.");
+    console.log("  YouTube doesn't allow embedding this video in the game.");
 
   if (!write) {
-    console.log("\nNada foi escrito. Rode de novo com --write para salvar.");
+    console.log("\nNothing was written. Run again with --write to save.");
   } else if ((!result.confident || !result.embeddable) && !force) {
     throw new SyncError(
-      "Não salvei por causa dos avisos acima. Use --force para salvar assim mesmo.",
+      "Didn't save because of the warnings above. Use --force to save anyway.",
     );
   } else {
     const id = idArg ?? suggestId(folder);
@@ -91,11 +91,11 @@ try {
     );
     console.log(
       added
-        ? `\nAdicionei "${id}" ao catálogo e copiei o chart e a capa para apps/web/public/songs/${id}/.`
-        : `\nAtualizei "${id}" no catálogo.`,
+        ? `\nAdded "${id}" to the catalog and copied the chart and cover to apps/web/public/songs/${id}/.`
+        : `\nUpdated "${id}" in the catalog.`,
     );
     console.log(
-      "Reinicie o servidor de multiplayer: só a página /admin.html avisa o servidor sozinha.",
+      "Restart the multiplayer server: only the /admin.html page notifies the server by itself.",
     );
   }
 } catch (error) {

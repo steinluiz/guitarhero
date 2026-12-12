@@ -24,7 +24,7 @@ test("a delayed YouTube error carries the failed video ID after another load", a
 
     readonly events: PlayerEvents;
     cueVideoById(id: string) {
-      if (id === third) throw new Error("Falha ao carregar.");
+      if (id === third) throw new Error("Failed to load.");
       this.videoId = id;
     }
     getVideoData() {
@@ -59,8 +59,77 @@ test("a delayed YouTube error carries the failed video ID after another load", a
     await expect(source.load(third)).rejects.toBeInstanceOf(AudioSourceError);
     expect(errors[2]).toMatchObject({
       videoId: third,
-      message: "Falha ao carregar.",
+      message: "Failed to load.",
     });
+  } finally {
+    source.destroy();
+    if (original) Object.defineProperty(globalThis, "window", original);
+    else Reflect.deleteProperty(globalThis, "window");
+  }
+});
+
+test("a decode error mid-song reloads the video where it failed, then gives up", async () => {
+  type PlayerEvents = {
+    onReady(event: { target: Player }): void;
+    onError(event: { data: number; target: Player }): void;
+  };
+  let player: Player | undefined;
+  class Player {
+    readonly events: PlayerEvents;
+    readonly loads: { videoId: string; startSeconds?: number }[] = [];
+    time = 0;
+    constructor(_container: string, options: { events: PlayerEvents }) {
+      this.events = options.events;
+      player = this;
+      queueMicrotask(() => this.events.onReady({ target: this }));
+    }
+    loadVideoById(options: { videoId: string; startSeconds?: number }) {
+      this.loads.push(options);
+    }
+    getPlayerState() {
+      return 1;
+    }
+    getCurrentTime() {
+      return this.time;
+    }
+    getPlaybackRate() {
+      return 1;
+    }
+    playVideo() {}
+    pauseVideo() {}
+    seekTo() {}
+    setVolume() {}
+    unMute() {}
+    destroy() {}
+  }
+  const original = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: { YT: { Player } },
+  });
+  const source = new YouTubeSource("player");
+  const errors: AudioSourceError[] = [];
+  source.events.addEventListener("error", (event) => {
+    errors.push((event as CustomEvent<AudioSourceError>).detail);
+  });
+  try {
+    await source.load("abcdefghijk");
+    if (!player) throw new Error("No YouTube player");
+    source.play();
+    player.time = 92;
+    source.sampleTime();
+    for (let i = 0; i < 3; i++)
+      player.events.onError({ data: 5, target: player });
+    expect(errors).toHaveLength(0);
+    expect(player.loads.map((load) => load.startSeconds)).toEqual([
+      92, 92.5, 94.5,
+    ]);
+    player.events.onError({ data: 5, target: player });
+    expect(errors[0]).toMatchObject({ code: 5 });
+    source.pause();
+    source.seek(0);
+    player.events.onError({ data: 5, target: player });
+    expect(errors).toHaveLength(2);
   } finally {
     source.destroy();
     if (original) Object.defineProperty(globalThis, "window", original);

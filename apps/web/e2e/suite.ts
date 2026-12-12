@@ -9,13 +9,15 @@ import {
 } from "@gh/charts";
 import type { Browser, Page } from "playwright";
 import { SONGS } from "../../song-catalog.ts";
-import { ui } from "../src/i18n/pt-BR.ts";
+import { en } from "../src/i18n/en.ts";
+import { ptBR } from "../src/i18n/pt-BR.ts";
 import { stubYouTube } from "./youtube.ts";
 
 const screenshots = new URL(
   "../../../docs/research/ui-screenshots/",
   import.meta.url,
 );
+const { ui } = en;
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 const phase = (page: Page, name: string) =>
@@ -48,7 +50,7 @@ export async function runSuite(browser: Browser, base: string) {
     page.setDefaultNavigationTimeout(60000);
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("console", (m) => {
-      if (m.type() === "error" || /Divergência de pontuação/.test(m.text()))
+      if (m.type() === "error" || /Multiplayer score mismatch/.test(m.text()))
         errors.push(m.text());
     });
     return page;
@@ -88,9 +90,17 @@ export async function runSuite(browser: Browser, base: string) {
       "easy",
     );
     // Arrows do nothing while a dialog is open (catalog songs have no
-    // "Opções da música", so use Ajustes).
+    // "Song options", so use Settings).
     await page.locator("#settingsButton").click();
     await page.keyboard.press("ArrowRight");
+    // The page opens in English; Portuguese is one click away and sticks.
+    assert.equal(await page.locator("html").getAttribute("lang"), "en");
+    await page.locator('#language [data-language="pt-BR"]').click();
+    assert.equal(await page.locator("html").getAttribute("lang"), "pt-BR");
+    await page.getByRole("heading", { name: ptBR.ui.settings }).waitFor();
+    await page.getByText(ptBR.ui.language, { exact: true }).waitFor();
+    await page.locator('#language [data-language="en"]').click();
+    await page.getByText(ui.language, { exact: true }).waitFor();
     await page.keyboard.press("Escape");
     await page.locator("dialog[open]").waitFor({ state: "detached" });
     await page.keyboard.press("ArrowRight");
@@ -284,7 +294,7 @@ export async function runSuite(browser: Browser, base: string) {
         Number(
           (
             (await page.locator("#results .big").textContent()) ?? ""
-          ).replaceAll(".", ""),
+          ).replaceAll(/[.,]/g, ""),
         ) >=
           hits * 50,
       );
@@ -326,7 +336,7 @@ export async function runSuite(browser: Browser, base: string) {
       .waitFor({ state: "attached" });
     assert.match(
       (await page.locator("#sourceHint").textContent()) ?? "",
-      /2 notas/,
+      /2 notes/,
     );
     assert.equal(await page.locator("#volume").inputValue(), "65");
     assert.equal(await page.locator("#offset").inputValue(), "230");
@@ -362,7 +372,7 @@ export async function runSuite(browser: Browser, base: string) {
     await page.getByText(ui.saved, { exact: true }).waitFor();
     assert.equal(
       (await page.locator("#results .big").textContent()) ?? "",
-      "2 notas",
+      "2 notes",
     );
     await button(page, ui.menu).click();
     const downloading = page.waitForEvent("download");
@@ -382,15 +392,15 @@ export async function runSuite(browser: Browser, base: string) {
     });
     await page
       .locator("#sourceHint")
-      .filter({ hasText: "Chart importado · 2 notas" })
+      .filter({ hasText: "Imported chart · 2 notes" })
       .waitFor();
     await button(page, ui.calibrate).click();
     await button(page, ui.tap).focus();
     await page.keyboard.press("Space");
-    await page.getByText(/^1 batidas/).waitFor();
+    await page.getByText(/^1 beats/).waitFor();
     await button(page, ui.tapVisual).focus();
     await page.keyboard.press("Space");
-    assert.equal(await page.getByText(/batidas · variação/).count(), 0);
+    assert.equal(await page.getByText(/beats · .* ms spread/).count(), 0);
     for (let i = 0; i < 9; i++) {
       await page.evaluate((i) => {
         for (const [type, ts] of [
@@ -538,13 +548,13 @@ export async function runSuite(browser: Browser, base: string) {
     await host.locator('#songList [data-song="custom"]').click();
     await host.locator("#videoUrl").fill("gGdGFtwCNBE");
     await host.locator("#importFile").setInputFiles({
-      name: "sala.json",
+      name: "room.json",
       mimeType: "application/json",
       buffer: Buffer.from(JSON.stringify({ difficulty: "easy", notes })),
     });
     await host
       .locator("#sourceHint")
-      .filter({ hasText: "Chart importado · 13 notas" })
+      .filter({ hasText: "Imported chart · 13 notes" })
       .waitFor();
     await button(host, ui.multiplayer).click();
     await host.getByLabel(ui.name, { exact: true }).fill("Lia");
@@ -562,8 +572,9 @@ export async function runSuite(browser: Browser, base: string) {
     await button(host, ui.copied).waitFor();
     assert.equal(
       await host.evaluate(() => navigator.clipboard.readText()),
-      `${base}/?sala=${code}`,
+      `${base}/?room=${code}`,
     );
+    // Links shared before the rename used ?sala=, and still work.
     await guest.goto(`${url}&sala=${code}`);
     assert.equal(await guest.getByLabel(ui.code).inputValue(), code);
     await guest.getByLabel(ui.name, { exact: true }).fill("Beto");
@@ -682,7 +693,7 @@ export async function runSuite(browser: Browser, base: string) {
       assert.equal(await page.locator(".ranking li").count(), 2);
       assert.equal(
         await page.locator(".ranking .you .score").textContent(),
-        local.toLocaleString("pt-BR"),
+        local.toLocaleString("en-US"),
       );
     }
     console.log(
@@ -776,15 +787,13 @@ export async function runSuite(browser: Browser, base: string) {
       await page.goto(`${url}&graphics=gpu`);
       if (unsupported) {
         await button(page, ui.controls).click();
-        const warning = page
-          .getByRole("alert")
-          .filter({ hasText: "Aceleração de hardware desligada." });
-        await warning.getByRole("button", { name: "Fechar aviso" }).click();
+        const warning = page.getByRole("alert").filter({ hasText: ui.gpuOff });
+        await warning.getByRole("button", { name: ui.dismissWarning }).click();
         await warning.waitFor({ state: "detached" });
         await page.reload();
         await page
           .getByRole("alert")
-          .filter({ hasText: "Seu navegador não conseguiu iniciar a pista" })
+          .filter({ hasText: en.highwayUnsupported })
           .waitFor();
         await button(page, ui.controls).click();
         assert.equal(await warning.count(), 0);
@@ -998,7 +1007,7 @@ export async function runSuite(browser: Browser, base: string) {
     await page.locator("#results").waitFor();
     assert.equal(
       await page.locator("#results h2").textContent(),
-      `${title} · Fácil`,
+      `${title} · ${ui.difficulties.easy}`,
     );
     await button(page, ui.menu).click();
     await button(page, ui.multiplayer).click();
@@ -1014,7 +1023,7 @@ export async function runSuite(browser: Browser, base: string) {
     await page.locator('.songpick [data-song="mr-brightside"]').click();
     await page
       .locator("#mpStatus.error")
-      .filter({ hasText: "Falha ao carregar o vídeo." })
+      .filter({ hasText: "Failed to load the video." })
       .waitFor();
     assert(await button(page, ui.start).isDisabled());
     await page.locator('.songpick [data-song="toxicity"]').click();

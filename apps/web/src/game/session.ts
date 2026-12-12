@@ -19,6 +19,7 @@ import type {
 } from "@gh/highway";
 import type { AudioSource } from "../audio/source.ts";
 import type { GameplayProbe } from "../dev/performance.ts";
+import type { KeyBindings } from "../input/bindings.ts";
 import { GamepadAdapter } from "../input/gamepad.ts";
 import { KeyboardAdapter } from "../input/keyboard.ts";
 import { SongClock } from "./song-clock.ts";
@@ -61,6 +62,8 @@ export interface GameSessionOptions {
   readonly frames?: FrameScheduler;
   readonly gamepads?: () => ArrayLike<Gamepad | null>;
   readonly clock?: SongClock;
+  /** Read on every key event, so a rebind applies right away. */
+  readonly bindings?: () => KeyBindings;
   /** Called once per frame that had at least one empty press. */
   readonly onOverstrum?: () => void;
   /** Called once per frame in which a star phrase was completed. */
@@ -200,8 +203,10 @@ export class GameSession {
     this.clock = options.clock ?? new SongClock();
     this.onOverstrum = options.onOverstrum;
     this.onPhraseComplete = options.onPhraseComplete;
-    this.keyboard = new KeyboardAdapter(this.mapInputTime, (input, timestamp) =>
-      this.receive(input, 1, timestamp),
+    this.keyboard = new KeyboardAdapter(
+      this.mapInputTime,
+      (input, timestamp) => this.receive(input, 1, timestamp),
+      options.bindings,
     );
     this.gamepad = new GamepadAdapter(this.mapInputTime, (input, timestamp) =>
       this.receive(input, 2, timestamp),

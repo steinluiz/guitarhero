@@ -120,7 +120,7 @@ test("chart IDs match Web Crypto when subtle is unavailable on HTTP", async () =
         lane: 0,
         len: 0,
       })),
-      sections: [{ t: 0, name: "Introdução 🎸" }],
+      sections: [{ t: 0, name: "Intro 🎸" }],
     }),
   ];
   const expected = await Promise.all(charts.map(chartId));
@@ -145,7 +145,7 @@ test("Moonscraper scans malformed headers once and bounds UTF-8 input", () => {
   );
   expect(chart.charts.expert?.notes).toEqual([{ t: 0, lane: 1, len: 0 }]);
   expect(() => parseChartFile("é".repeat(8 * 1024 * 1024 + 1))).toThrow(
-    "grande demais",
+    "too large",
   );
 });
 
@@ -154,9 +154,9 @@ test("rejects malformed or unbounded timing data", () => {
     "truncado",
   );
   expect(() => parseChartFile("[Song] { Resolution = -1 }")).toThrow(
-    "resolução",
+    "resolution",
   );
   expect(() => parseChartFile("[ExpertSingle] { 9999999999 = N 1 0 }")).toThrow(
-    "batidas demais",
+    "too many beats",
   );
 });

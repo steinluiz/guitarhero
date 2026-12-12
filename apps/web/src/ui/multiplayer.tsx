@@ -7,12 +7,20 @@ import {
   useState,
 } from "react";
 import { SONGS } from "../../../song-catalog.ts";
-import { errorText, inviteStatus, scoreText, ui } from "../i18n/pt-BR.ts";
+import {
+  errorText,
+  inviteStatus,
+  localizeServerMessage,
+  scoreText,
+  ui,
+} from "../i18n/index.ts";
 import {
   bindMultiplayerGame,
+  INVITE_PARAM,
   inviteCode,
   inviteUrl,
   joinInvite,
+  LEGACY_INVITE_PARAM,
   NetClient,
 } from "../net/index.ts";
 import {
@@ -44,8 +52,9 @@ const initialName = getSettings().mpName;
 export const initialScreen = invitation ? "mp" : "menu";
 const updateUrl = (code: string | null) => {
   const url = new URL(location.href);
-  if (code) url.searchParams.set("sala", code);
-  else url.searchParams.delete("sala");
+  url.searchParams.delete(LEGACY_INVITE_PARAM);
+  if (code) url.searchParams.set(INVITE_PARAM, code);
+  else url.searchParams.delete(INVITE_PARAM);
   history.replaceState(null, "", url);
 };
 
@@ -153,7 +162,9 @@ export function useMultiplayer(
         setResults(players);
         show((s) => (s === "mp" || s === "mpPlaying" ? "mpResults" : s));
       }),
-      net.on("error", ({ message }) => setStatus({ message, error: true })),
+      net.on("error", ({ message }) =>
+        setStatus({ message: localizeServerMessage(message), error: true }),
+      ),
       net.on("disconnect", () =>
         setStatus({ message: ui.disconnected, error: true }),
       ),

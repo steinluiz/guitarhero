@@ -2,20 +2,22 @@
 
 # Rock Hero
 
-Jogo de ritmo de guitarra para navegador. Acerte as notas nas cinco pistas ao som do YouTube, jogue sozinho ou crie uma sala com amigos. O catálogo inclui Mr. Brightside, Scar Tissue e Toxicity.
+A guitar rhythm game for the browser. Hit the notes on five lanes to a YouTube track, play alone or create a room with friends. The catalog includes Mr. Brightside, Scar Tissue and Toxicity.
 
-## Desenvolvimento
+The site is in English by default. Switch to Portuguese under **Settings → Language**; the choice is saved in the browser.
 
-A única ferramenta de desenvolvimento necessária é o [Bun](https://bun.sh/) 1.4.5.
+## Development
+
+The only development tool you need is [Bun](https://bun.sh/) 1.4.5.
 
 ```sh
 bun install
 bun run dev
 ```
 
-Abra http://localhost:5173. O comando inicia o Vite e o servidor Bun. O Vite encaminha as conexões de multiplayer ao servidor.
+Open http://localhost:5173. The command starts Vite and the Bun server. Vite forwards multiplayer connections to the server.
 
-## Produção
+## Production
 
 ```sh
 bun install --frozen-lockfile
@@ -23,7 +25,7 @@ bun run build
 bun apps/server/dist/main.js
 ```
 
-Abra http://localhost:8080. O servidor entrega o site, atende o WebSocket em `/ws` e responde a `GET /healthz`. Use a variável `PORT` para mudar a porta.
+Open http://localhost:8080. The server serves the site, handles the WebSocket at `/ws` and answers `GET /healthz`. Set the `PORT` variable to change the port.
 
 ### Docker
 
@@ -32,42 +34,44 @@ docker build -t guitarhero .
 docker run --rm -p 8080:8080 guitarhero
 ```
 
-## Controles
+## Controls
 
-| Tecla | Ação |
+| Key | Action |
 | --- | --- |
-| `↑` / `↓`, `←` / `→`, `Enter` | No setlist, escolha a música, escolha a dificuldade e toque. |
-| `A S J K L` ou `1 2 3 4 5` | Toque as cinco pistas da esquerda para a direita. Segure a tecla nas notas longas. |
-| Espaço | Ative o poder quando a luz ciano atingir a marca central nas bordas da pista. Cada frase de estrelas completa vale 25%. |
-| `Esc` | Pause ou retome com contagem no Solo. No Multiplayer, confirme a saída. |
-| `M` | Silencie ou restaure o volume. |
-| `↑` / `↓` | Aumente ou diminua o offset em 10 ms quando ele estiver editável. |
-| `PgUp` / `PgDn` | Aumente ou diminua o offset em 250 ms quando ele estiver editável. |
+| `↑` / `↓`, `←` / `→`, `Enter` | In the setlist, pick the song, pick the difficulty and play. |
+| `A S J K L` or `1 2 3 4 5` | Play the five lanes from left to right. Hold the key on long notes. |
+| Space | Activate power when the cyan light reaches the center mark on the edges of the highway. Each completed star phrase is worth 25%. |
+| `Esc` | Pause, or resume with a countdown, in Solo. In Multiplayer, confirm leaving. |
+| `M`, `−` / `+` | Mute or restore the volume, or turn it down or up. |
+| `↑` / `↓` | Raise or lower the offset by 10 ms when it is editable. |
+| `PgUp` / `PgDn` | Raise or lower the offset by 250 ms when it is editable. |
 
-Se a música ficar carregando, clique na pista para tentar iniciar o vídeo novamente.
+The lane, power, volume and mute keys can be changed: open **Controls**, click a key and press the new one. `Esc` cannot be rebound.
+
+If the song keeps loading, click the highway to try starting the video again.
 
 ## Charts
 
-Em **Opções da música**, ajuste a velocidade da pista e escolha o chart oficial, um chart importado ou uma gravação sua. Em **Outra música**, cole um link do YouTube e use essas opções para importar um arquivo `.mid`, `.midi` (pista de guitarra), `.chart` (Moonscraper/Clone Hero) ou `.json` exportado pelo jogo. Com **Gravar chart**, toque junto com o vídeo para criar as notas. A gravação fica salva no navegador e pode ser exportada como JSON.
+In **Song options**, adjust the highway speed and choose the official chart, an imported chart or your own recording. In **Other song**, paste a YouTube link and use those options to import a `.mid`, `.midi` (guitar track), `.chart` (Moonscraper/Clone Hero) or `.json` file exported by the game. With **Record chart**, play along with the video to create the notes. The recording is saved in the browser and can be exported as JSON.
 
-O offset do chart alinha as notas ao vídeo. Quando estiver editável, aumente o valor se as notas chegarem antes do som e diminua se chegarem depois.
+The chart offset lines the notes up with the video. When it is editable, raise the value if the notes arrive before the sound and lower it if they arrive after.
 
 ## Multiplayer
 
-Em **Multiplayer**, escolha um nome, crie uma sala de até oito pessoas e compartilhe o link de convite ou o código de quatro letras. O dono escolhe a música e a dificuldade. Depois que todos estiverem prontos, o dono inicia a partida. O servidor calcula a pontuação oficial com os comandos de cada jogador e reserva a vaga por até 60 segundos após uma desconexão.
+In **Multiplayer**, pick a name, create a room for up to eight people and share the invite link or the four-letter code. The host picks the song and the difficulty. Once everyone is ready, the host starts the match. The server computes the official score from each player's inputs and holds a player's seat for up to 60 seconds after a disconnect.
 
-## Calibração e diagnóstico
+## Calibration and diagnostics
 
-Em **Calibrar**, use Espaço ou o botão de toque para acompanhar a linha ou a batida da música. A calibração com a linha estima o atraso de entrada, e a calibração com música estima o offset de áudio. Regule o offset visual para alinhar a pista ao que você ouve e salve os ajustes no navegador.
+In **Calibrate**, use Space or the tap button to follow the line or the beat of the music. Calibrating with the line estimates the input delay, and calibrating with the music estimates the audio offset. Adjust the visual offset to line the highway up with what you hear and save the settings in the browser.
 
-Abra o jogo com `?dev` para liberar o ajuste de offset dos charts do catálogo no Solo e carregar o diagnóstico do relógio do YouTube. Selecione uma música e, no console do navegador, use `ytClock.start()` para coletar amostras e `ytClock.stop()` para encerrar. Veja o resumo em `ytClock.result.summary` ou exporte o JSON com `ytClock.download()`.
+Open the game with `?dev` to unlock offset adjustment for catalog charts in Solo and load the YouTube clock diagnostics. Select a song and, in the browser console, use `ytClock.start()` to collect samples and `ytClock.stop()` to finish. See the summary in `ytClock.result.summary` or export the JSON with `ytClock.download()`.
 
-### Fluidez e resposta
+### Smoothness and responsiveness
 
-No Vite, abra `/?perf`, jogue e consulte `window.palcoPerf.summary()` no console. Recarregue para zerar a coleta. `frameMs` mede o intervalo entre callbacks; `renderMs`, a duração da chamada de desenho. `dispatchMs`, `judgmentMs` e `submitMs` medem do timestamp do toque até o recebimento, o julgamento (acerto ou pressão vazia) e o fim do desenho, respectivamente. O envio ao navegador não mede quando a imagem apareceu no monitor.
+In Vite, open `/?perf`, play and check `window.palcoPerf.summary()` in the console. Reload to reset the collection. `frameMs` measures the interval between callbacks; `renderMs`, the duration of the draw call. `dispatchMs`, `judgmentMs` and `submitMs` measure from the key timestamp to receipt, judgment (hit or empty press) and the end of drawing, respectively. Submitting to the browser does not measure when the image appeared on the monitor.
 
-Com o Chromium do Playwright instalado, rode `bun run bench:play` ou `bun run bench:play --headed`. O teste toca 16 segundos de Mr. Brightside no Expert com relógio simulado e teclas sintéticas, a 1280 × 720, em DPR 1 e 2. Compare p50, p95 e p99 em várias execuções e confira o renderer informado. Para isolar um caminho no Vite, acrescente `&graphics=software` ou `&graphics=gpu` a `/?perf`. O segundo prioriza WebGL, mas não garante aceleração física.
+With Playwright's Chromium installed, run `bun run bench:play` or `bun run bench:play --headed`. The test plays 16 seconds of Mr. Brightside on Expert with a simulated clock and synthetic keys, at 1280 × 720, at DPR 1 and 2. Compare p50, p95 and p99 over several runs and check the reported renderer. To isolate a path in Vite, add `&graphics=software` or `&graphics=gpu` to `/?perf`. The latter prefers WebGL but does not guarantee hardware acceleration.
 
-`bun run test:e2e --screenshots` atualiza as [capturas da interface](docs/research/ui-screenshots) com o jogo local e áudio simulado.
+`bun run test:e2e --screenshots` updates the [interface screenshots](docs/research/ui-screenshots) with the local game and simulated audio.
 
-[Design](DESIGN.md) · [Arquitetura](docs/architecture.md) · [Como contribuir](CONTRIBUTING.md)
+[Design](DESIGN.md) · [Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md)

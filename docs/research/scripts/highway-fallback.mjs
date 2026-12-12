@@ -34,7 +34,7 @@ try {
       await page.getByRole("alert").waitFor();
       assert.match(
         await page.getByRole("alert").innerText(),
-        /Seu navegador não conseguiu iniciar a pista/,
+        /Your browser couldn't start the guitar highway/,
       );
     } else {
       await page.waitForFunction(() => window.highwayDemo);

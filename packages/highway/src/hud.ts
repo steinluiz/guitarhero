@@ -9,10 +9,29 @@ import {
 import type { Art } from "./art.ts";
 import { Counter, HUD_FONT, numericAtlas } from "./counter.ts";
 import { itemAt, lowerBound, POWER, type Projection } from "./layout.ts";
-import type { HighwayFrame } from "./types.ts";
+import type { HighwayFrame, HudText } from "./types.ts";
+
+// No-break spaces keep the gaps between counter words and digits.
+export const DEFAULT_HUD_TEXT: HudText = {
+  points: "Score",
+  combo: "COMBO\u00a0",
+  recording: "RECORDING\u00a0·\u00a0",
+  recordedNotes: "\u00a0notes",
+  recordHelp:
+    "Press the keys to the rhythm of the guitar. Hold for a long note. Esc to finish.",
+  ad: "(if an ad shows up, the countdown starts after it)",
+  retry: "Stuck? Click the highway to start the video.",
+  powerActive: "ACTIVE!",
+  powerReady: "SPACE",
+  waitingPlayers: "Waiting for the other players…",
+  loadingVideo: "Loading the video…",
+  quit: " (left)",
+  digitGroup: ",",
+};
 
 const poster = "Anton, Oswald, sans-serif";
-const marker = "Permanent Marker";
+// Scripts the marker face lacks (Cyrillic, Japanese) fall back to the UI faces.
+const marker = '"Permanent Marker", Oswald, system-ui, sans-serif';
 const multiplierFrame = [0, 0, 1, 2, 3, 0, 4, 0, 5];
 function setText(label: Text, value: string) {
   if (label.text !== value) label.text = value;
@@ -124,7 +143,16 @@ export class Hud {
   );
   private readonly chain = this.play.addChild(new Container());
   private readonly combo = this.chain.addChild(
-    new Counter(24, "400", "COMBO ", "", false, "center", undefined, poster),
+    new Counter(
+      24,
+      "400",
+      DEFAULT_HUD_TEXT.combo,
+      "",
+      false,
+      "center",
+      undefined,
+      poster,
+    ),
   );
   private readonly multipliers;
   private readonly mult;
@@ -136,7 +164,14 @@ export class Hud {
   private readonly progress;
   private readonly record = this.layer.addChild(new Container());
   private readonly count = this.record.addChild(
-    new Counter(18, "700", "GRAVANDO · ", " notas", false, "left"),
+    new Counter(
+      18,
+      "700",
+      DEFAULT_HUD_TEXT.recording,
+      DEFAULT_HUD_TEXT.recordedNotes,
+      false,
+      "left",
+    ),
   );
   private readonly info = label(this.layer, "", 0, 0, 13);
   private readonly boardAtlas = numericAtlas(13, "600");
@@ -155,6 +190,13 @@ export class Hud {
   private readonly waiting;
   private readonly ad;
   private readonly retry;
+  private readonly pointsLabel;
+  private readonly recordHelp;
+  // Null until the first setText(), so the host's words always apply once.
+  private text: HudText | null = null;
+  private get words(): HudText {
+    return this.text ?? DEFAULT_HUD_TEXT;
+  }
 
   private downbeatAt = -Infinity;
   private section = "";
@@ -168,8 +210,17 @@ export class Hud {
     this.points.rotation = -0.058;
     this.score.skew.x = 0.11;
     this.score.tint = 0xfff9e9;
-    label(this.points, "Pontos", 0, -51, 24, "400", 0.5, marker).tint =
-      0xffd343;
+    this.pointsLabel = label(
+      this.points,
+      DEFAULT_HUD_TEXT.points,
+      0,
+      -51,
+      24,
+      "400",
+      0.5,
+      marker,
+    );
+    this.pointsLabel.tint = 0xffd343;
     const underline = this.points.addChild(new Sprite(art.streak));
     underline.anchor.set(0.5);
     underline.y = 43;
@@ -187,38 +238,40 @@ export class Hud {
     this.prompt.tint = POWER;
     this.count.position.set(44, 36);
     this.record.addChild(new Graphics().circle(28, 36, 7).fill(0xef4444));
-    label(
+    this.recordHelp = label(
       this.record,
-      "Aperte as teclas no ritmo da guitarra. Segure para nota longa. Esc para terminar.",
+      DEFAULT_HUD_TEXT.recordHelp,
       20,
       61,
       13,
       "500",
       0,
-    ).alpha = 0.6;
+    );
+    this.recordHelp.alpha = 0.6;
     this.info.alpha = 0.45;
     this.countdownTextures = art.countdown;
     this.countdown = this.layer.addChild(new Sprite(itemAt(art.countdown, 3)));
     this.countdown.anchor.set(0.5);
     this.waiting = label(this.layer, "", 0, 0, 18);
     this.waiting.alpha = 0.85;
-    this.ad = label(
-      this.layer,
-      "(se aparecer um anúncio, a contagem começa depois dele)",
-      0,
-      0,
-      13,
-      "500",
-    );
+    this.ad = label(this.layer, DEFAULT_HUD_TEXT.ad, 0, 0, 13, "500");
     this.ad.alpha = 0.5;
-    this.retry = label(
-      this.layer,
-      "Travou? Clique na pista para iniciar o vídeo.",
-      0,
-      0,
-      14,
-    );
+    this.retry = label(this.layer, DEFAULT_HUD_TEXT.retry, 0, 0, 14);
     this.retry.tint = 0xfb923c;
+  }
+  setText(text: HudText) {
+    if (text === this.text) return;
+    this.text = text;
+    setText(this.pointsLabel, text.points);
+    setText(this.recordHelp, text.recordHelp);
+    setText(this.ad, text.ad);
+    setText(this.retry, text.retry);
+    this.combo.setAffixes(text.combo, "");
+    this.count.setAffixes(text.recording, text.recordedNotes);
+    this.score.setSeparator(text.digitGroup);
+    for (const row of this.board) row.score.setSeparator(text.digitGroup);
+    // Scoreboard names carry the "left" suffix; rebuild them on the next draw.
+    for (const row of this.board) row.lastName = "";
   }
   resize(w: number, h: number, g: Projection) {
     this.width = w;
@@ -290,7 +343,10 @@ export class Hud {
       for (const { rail } of this.rails)
         rail.charge(power, s.powerActive, reducedMotion ? 0 : flash);
       this.prompt.visible = s.powerActive || power >= 0.5;
-      setText(this.prompt, s.powerActive ? "ATIVO!" : "ESPAÇO");
+      setText(
+        this.prompt,
+        s.powerActive ? this.words.powerActive : this.words.powerReady,
+      );
       this.prompt.alpha =
         reducedMotion || s.powerActive
           ? 1
@@ -313,7 +369,7 @@ export class Hud {
         entry = f.scoreboard?.[i];
       row.row.visible = !!entry;
       if (!entry) continue;
-      const status = entry.quit ? " (saiu)" : entry.finished ? " ✓" : "";
+      const status = entry.quit ? this.words.quit : entry.finished ? " ✓" : "";
       if (
         row.lastName !== entry.name ||
         row.status !== status ||
@@ -341,7 +397,7 @@ export class Hud {
     if (this.waiting.visible)
       setText(
         this.waiting,
-        ready ? "Esperando os outros jogadores…" : "Carregando o vídeo…",
+        ready ? this.words.waitingPlayers : this.words.loadingVideo,
       );
     this.ad.visible = loading;
     this.retry.visible = f.phase === "loading" && f.loadingElapsedMs > 6000;

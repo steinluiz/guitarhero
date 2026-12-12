@@ -54,15 +54,36 @@ export interface HighwayFrame {
 
   /** Countdown: ms remaining (>0) or <=0 on the "Rock!" downbeat. */
   readonly countdownRemainingMs: number;
-  /** ms since loading started; used for the "Travou? Clique na pista" hint after 6 s. */
+  /** ms since loading started; used for the "Stuck? Click the highway" hint after 6 s. */
   readonly loadingElapsedMs: number;
   /** Shown as "offset N ms" in the info line when not null (adjustable offset). */
   readonly offsetLabelMs: number | null;
-  /** Record mode: number of recorded notes for "GRAVANDO · N notas". */
+  /** Record mode: number of recorded notes for "RECORDING · N notes". */
   readonly recordedCount: number;
   readonly scoreboard: readonly ScoreboardEntry[] | null;
   /** Optional loading/buffering hint supplied by the runtime. */
   readonly waiting?: boolean;
+}
+
+/** Words the highway draws on the canvas, so the host can translate them. */
+export interface HudText {
+  readonly points: string;
+  /** Prefix of the combo counter, with its trailing space. */
+  readonly combo: string;
+  /** Prefix and suffix of the recorded-note counter in record mode. */
+  readonly recording: string;
+  readonly recordedNotes: string;
+  readonly recordHelp: string;
+  readonly ad: string;
+  readonly retry: string;
+  readonly powerActive: string;
+  readonly powerReady: string;
+  readonly waitingPlayers: string;
+  readonly loadingVideo: string;
+  /** Appended to the name of a player who left the match. */
+  readonly quit: string;
+  /** Groups the digits of scores, as in 12,345, 12.345 or 12 345 (no-break space). */
+  readonly digitGroup: "." | "," | "\u00a0";
 }
 
 export interface HighwayOptions {
@@ -76,6 +97,8 @@ export interface HighwayOptions {
    * off, 1 is the default strength. Defaults to 1.
    */
   readonly hitShake?: () => number;
+  /** HUD words, read every frame so a language change applies at once. Defaults to English. */
+  readonly text?: () => HudText;
 }
 
 export interface Highway {

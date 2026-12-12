@@ -1,14 +1,25 @@
 import { ROOM_CODE_ALPHABET } from "@gh/protocol";
-import { inviteStatus } from "../i18n/pt-BR.ts";
+import { inviteStatus } from "../i18n/index.ts";
 import type { NetClient } from "./client.ts";
 
-export const inviteCode = (search: string): string | null =>
-  new URLSearchParams(search).get("sala")?.toUpperCase() ?? null;
+export const INVITE_PARAM = "room";
+/** Invite links shared before the rename still work. */
+export const LEGACY_INVITE_PARAM = "sala";
+
+export const inviteCode = (search: string): string | null => {
+  const params = new URLSearchParams(search);
+  return (
+    (
+      params.get(INVITE_PARAM) ?? params.get(LEGACY_INVITE_PARAM)
+    )?.toUpperCase() ?? null
+  );
+};
 
 export const inviteUrl = (
   page: Pick<Location, "origin" | "pathname">,
   code: string,
-): string => `${page.origin}${page.pathname}?sala=${encodeURIComponent(code)}`;
+): string =>
+  `${page.origin}${page.pathname}?${INVITE_PARAM}=${encodeURIComponent(code)}`;
 
 export function normalizeRoomCode(code: string): string | null {
   const cleaned = code.replace(/\s+/g, " ").trim().slice(0, 4).toUpperCase();

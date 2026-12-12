@@ -72,12 +72,12 @@ function Admin() {
         setStatus(
           response.ok
             ? { ok: true, missing: body.missingTools ?? [] }
-            : { ok: false, error: body.error ?? `Erro ${response.status}` },
+            : { ok: false, error: body.error ?? `Error ${response.status}` },
         );
       })
       .catch(() => {
         if (active)
-          setStatus({ ok: false, error: "O servidor do jogo não respondeu." });
+          setStatus({ ok: false, error: "The game server didn't respond." });
       });
     return () => {
       active = false;
@@ -110,7 +110,7 @@ function Admin() {
       });
       if (!response.ok || !response.body) {
         const failure = await response.json().catch(() => ({}));
-        throw new Error(failure.error ?? `Erro ${response.status}`);
+        throw new Error(failure.error ?? `Error ${response.status}`);
       }
       const reader = response.body
         .pipeThrough(new TextDecoderStream())
@@ -146,10 +146,10 @@ function Admin() {
     return (
       <main className="admin">
         <section className="panel">
-          <h2>Catálogo</h2>
+          <h2>Catalog</h2>
           <p className="hint">
-            Cole o token que o servidor do jogo mostra no terminal quando inicia
-            (a linha “Catálogo: …”).
+            Paste the token the game server prints in the terminal when it
+            starts (the “Catalog: …” line).
           </p>
           <form
             className="admin-row"
@@ -172,7 +172,7 @@ function Admin() {
               onChange={(e) => setTokenDraft(e.currentTarget.value)}
             />
             <button type="submit" className="primary" disabled={!tokenDraft}>
-              Entrar
+              Sign in
             </button>
           </form>
         </section>
@@ -183,8 +183,8 @@ function Admin() {
   const picked = zip
     ? zip.name
     : files.length
-      ? `${files.length} arquivos`
-      : "Nenhum arquivo escolhido";
+      ? `${files.length} files`
+      : "No file chosen";
   const canSave =
     result !== null &&
     !result.saved &&
@@ -195,16 +195,16 @@ function Admin() {
   return (
     <main className="admin">
       <section className="panel">
-        <h2>Adicionar música</h2>
+        <h2>Add a song</h2>
         <p className="hint">
-          Escolha o chart do Clone Hero (o .zip ou os arquivos da pasta, com o
-          áudio) e o vídeo do YouTube. O servidor baixa o áudio do vídeo e mede
-          sozinho o offset e a velocidade.
+          Pick the Clone Hero chart (the .zip or the folder's files, with the
+          audio) and the YouTube video. The server downloads the video's audio
+          and measures the offset and speed by itself.
         </p>
         {status && !status.ok && (
           <p className="hint error">
             {status.error}{" "}
-            {status.error === "Token inválido." && (
+            {status.error === "Invalid token." && (
               <button
                 type="button"
                 className="admin-link"
@@ -217,14 +217,14 @@ function Admin() {
                   setToken("");
                 }}
               >
-                Trocar token
+                Change token
               </button>
             )}
           </p>
         )}
         {status?.ok && status.missing.length > 0 && (
           <p className="hint error">
-            Falta instalar no servidor: {status.missing.join(" e ")}.
+            Missing on the server: {status.missing.join(" and ")}.
           </p>
         )}
 
@@ -232,10 +232,10 @@ function Admin() {
           <span>Chart</span>
           <div className="admin-row">
             <button type="button" onClick={() => zipInput.current?.click()}>
-              Escolher .zip
+              Choose .zip
             </button>
             <button type="button" onClick={() => folderInput.current?.click()}>
-              Escolher pasta
+              Choose folder
             </button>
             <span className="admin-picked">{picked}</span>
           </div>
@@ -264,7 +264,7 @@ function Admin() {
         </div>
 
         <label className="field">
-          Vídeo do YouTube
+          YouTube video
           <input
             type="text"
             spellCheck={false}
@@ -284,7 +284,7 @@ function Admin() {
             disabled={running || !files.length || !url.trim()}
             onClick={() => void run(false)}
           >
-            {running ? "Medindo…" : "Medir"}
+            {running ? "Measuring…" : "Measure"}
           </button>
         </div>
 
@@ -302,7 +302,7 @@ function Admin() {
         {result && (
           <div className="admin-result">
             <p className="admin-song">
-              {result.title || "Sem nome"}
+              {result.title || "Untitled"}
               {result.artist && <span> · {result.artist}</span>}
             </p>
             <dl>
@@ -311,45 +311,45 @@ function Admin() {
               <dt>videoRate</dt>
               <dd>
                 {result.videoRate === 1
-                  ? "1 (sem deriva)"
-                  : `${result.videoRate} (deriva ${result.driftMs} ms)`}
+                  ? "1 (no drift)"
+                  : `${result.videoRate} (drift ${result.driftMs} ms)`}
               </dd>
-              <dt>Janelas</dt>
+              <dt>Windows</dt>
               <dd>
-                {result.inliers} de {result.windows}, resíduo{" "}
+                {result.inliers} of {result.windows}, residual{" "}
                 {result.residualMs} ms
               </dd>
-              <dt>Confiança</dt>
+              <dt>Confidence</dt>
               <dd className={result.confident ? "good" : "bad"}>
-                {result.confident ? "Alta" : "Baixa"}
+                {result.confident ? "High" : "Low"}
               </dd>
-              <dt>Incorporável</dt>
+              <dt>Embeddable</dt>
               <dd className={result.embeddable ? "good" : "bad"}>
-                {result.embeddable ? "Sim" : "Não"}
+                {result.embeddable ? "Yes" : "No"}
               </dd>
             </dl>
             {!result.confident && (
               <p className="hint error">
-                O vídeo parece ser outra versão, ter cortes ou uma intro
-                diferente. Tente outro vídeo.
+                The video looks like another version, has cuts or a different
+                intro. Try another video.
               </p>
             )}
             {!result.embeddable && (
               <p className="hint error">
-                O YouTube não deixa tocar este vídeo dentro do jogo. Escolha
-                outro upload.
+                YouTube doesn't allow this video to play inside the game. Pick
+                another upload.
               </p>
             )}
             {result.saved ? (
               <p className="hint good">
                 {result.saved.added
-                  ? `“${result.title}” entrou no catálogo como “${id}”. Ela já aparece no menu e nas salas.`
-                  : `“${id}” foi atualizada no catálogo.`}
+                  ? `“${result.title}” joined the catalog as “${id}”. It already shows up in the menu and in rooms.`
+                  : `“${id}” was updated in the catalog.`}
               </p>
             ) : (
               <>
                 <label className="field">
-                  Id no catálogo
+                  Catalog id
                   <input
                     type="text"
                     spellCheck={false}
@@ -358,8 +358,8 @@ function Admin() {
                   />
                 </label>
                 <p className="hint">
-                  Se o id já existir, a música é atualizada com este vídeo.
-                  Salvar mede de novo antes de gravar.
+                  If the id already exists, the song is updated with this video.
+                  Saving measures again before writing.
                 </p>
                 <div className="actions">
                   <button
@@ -368,7 +368,7 @@ function Admin() {
                     disabled={running || !canSave}
                     onClick={() => void run(true)}
                   >
-                    Adicionar ao catálogo
+                    Add to catalog
                   </button>
                 </div>
               </>

@@ -1,5 +1,5 @@
 import type { PongMessage } from "@gh/protocol";
-import { clockUnsynchronized } from "../i18n/pt-BR.ts";
+import { clockUnsynchronized } from "../i18n/index.ts";
 
 const SAMPLE_WINDOW_MS = 60_000;
 

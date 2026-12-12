@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "bun --watch src/main.ts",
-    "build": "bun build src/main.ts --target bun --outdir dist"
+    "build": "bun build src/main.ts --target bun --outdir dist",
+    "deploy": "bun run --filter @gh/web build && bunx wrangler@4.173.1 deploy",
+    "dev:worker": "bun run --filter @gh/web build && bunx wrangler@4.173.1 dev"
   },
   "dependencies": {
     "@gh/charts": "workspace:*",

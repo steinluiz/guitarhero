@@ -1,8 +1,8 @@
-// Catálogo de músicas que aparecem na lista do menu.
-// Para adicionar uma música, rode com a pasta do chart (Clone Hero) e o vídeo:
-//   bun scripts/sync-song.ts <pasta-do-chart> <url-do-youtube> --write
-// Ele mede offsetMs e videoRate contra o áudio do chart, copia o chart e a
-// capa para apps/web/public/songs/<id>/ e acrescenta a entrada aqui.
+// Catalog of the songs listed in the menu.
+// To add a song, run this with the chart folder (Clone Hero) and the video:
+//   bun scripts/sync-song.ts <chart-folder> <youtube-url> --write
+// It measures offsetMs and videoRate against the chart's audio, copies the
+// chart and cover to apps/web/public/songs/<id>/ and appends the entry here.
 
 export const SONGS = [
   {
@@ -12,8 +12,8 @@ export const SONGS = [
     album: "Hot Fuss",
     year: 2004,
     videoId: "gGdGFtwCNBE",
-    // −120 ms parecia certo no meio da música, mas estava 3 batidas (3 × 60/148 s = 1216 ms) atrasado:
-    // num riff que se repete, errar por batidas inteiras passa despercebido. A primeira nota denuncia.
+    // −120 ms looked right mid-song, but it was 3 beats (3 × 60/148 s = 1216 ms) late:
+    // on a repeating riff, being off by whole beats goes unnoticed. The first note gives it away.
     offsetMs: -1336,
     chart: "/songs/mr-brightside/notes.mid",
     cover: "/songs/mr-brightside/album.jpg",
@@ -26,10 +26,10 @@ export const SONGS = [
     album: "Californication",
     year: 1999,
     videoId: "mzJj5-lubeM",
-    // Calibrado à mão pela primeira nota, o fim atrasava ~450 ms: o vídeo
-    // roda 0,2% mais rápido que o áudio do chart. Medido com
-    // scripts/sync-song.ts contra as faixas da Harmonix (38 de 41 janelas,
-    // resíduo 3,9 ms); videoRate corrige a deriva.
+    // Calibrated by hand on the first note, the end lagged ~450 ms: the video
+    // runs 0.2% faster than the chart's audio. Measured with
+    // scripts/sync-song.ts against the Harmonix stems (38 of 41 windows,
+    // residual 3.9 ms); videoRate corrects the drift.
     offsetMs: -3904,
     videoRate: 1.002042,
     chart: "/songs/scar-tissue/notes.mid",
@@ -43,9 +43,9 @@ export const SONGS = [
     album: "Toxicity",
     year: 2001,
     videoId: "4K9yi0jdm4M",
-    // Medido contra as faixas da Harmonix: este remaster roda 0,177% mais
-    // devagar, então o vídeo atrasa ~340 ms ao longo da música. videoRate
-    // corrige isso; offsetMs é a diferença no início do chart.
+    // Measured against the Harmonix stems: this remaster runs 0.177%
+    // slower, so the video falls ~340 ms behind over the song. videoRate
+    // corrects that; offsetMs is the difference at the chart's start.
     offsetMs: -5664,
     videoRate: 1.00177,
     chart: "/songs/toxicity/notes.mid",
@@ -59,8 +59,8 @@ export const SONGS = [
     album: "French Exit",
     year: 2014,
     videoId: "acfYQmCBsz8",
-    // Medido por correlação cruzada do áudio do chart (song.opus) com o do
-    // vídeo: o vídeo começa 2,287 s antes.
+    // Measured by cross-correlating the chart's audio (song.opus) with the
+    // video's: the video starts 2.287 s earlier.
     offsetMs: -2287,
     chart: "/songs/lovers-rock/notes.chart",
     cover: "/songs/lovers-rock/album.jpg",
@@ -73,8 +73,8 @@ export const SONGS = [
     album: "Who Really Cares",
     year: 2016,
     videoId: "r0xTqwKMOyk",
-    // Medido por correlação cruzada do áudio do chart (song.opus) com o do
-    // vídeo: o vídeo começa 2,417 s antes.
+    // Measured by cross-correlating the chart's audio (song.opus) with the
+    // video's: the video starts 2.417 s earlier.
     offsetMs: -2417,
     chart: "/songs/not-allowed/notes.chart",
     cover: "/songs/not-allowed/album.jpg",
@@ -87,7 +87,7 @@ export const SONGS = [
     album: "Elephant",
     year: 2003,
     videoId: "0J2QdDbelmY",
-    // Sincronizado automaticamente em 2026-12-12 (resíduo 4 ms).
+    // Synced automatically on 2026-12-12 (residual 4 ms).
     offsetMs: -1045,
     chart: "/songs/seven-nation-army/notes.mid",
     cover: "/songs/seven-nation-army/album.jpg",
@@ -100,8 +100,8 @@ export const SONGS = [
     album: "Slippery When Wet",
     year: 1986,
     videoId: "lDK9QqIzhwk",
-    // Sincronizado automaticamente em 2026-12-12 (resíduo 2 ms).
-    // videoRate corrige a diferença de velocidade entre o vídeo e o chart.
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
     offsetMs: -387,
     videoRate: 1.000748,
     chart: "/songs/livin-on-a-prayer/notes.mid",
@@ -115,8 +115,8 @@ export const SONGS = [
     album: "The Colour and the Shape",
     year: 1997,
     videoId: "eBG7P-K-r1Y",
-    // Sincronizado automaticamente em 2026-12-12 (resíduo 2 ms).
-    // videoRate corrige a diferença de velocidade entre o vídeo e o chart.
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
     offsetMs: -2091,
     videoRate: 0.998872,
     chart: "/songs/everlong/notes.mid",
@@ -130,8 +130,8 @@ export const SONGS = [
     album: "Dookie",
     year: 1994,
     videoId: "AJDiYxKSAqQ",
-    // Sincronizado automaticamente em 2026-12-12 (resíduo 5 ms).
-    // videoRate corrige a diferença de velocidade entre o vídeo e o chart.
+    // Synced automatically on 2026-12-12 (residual 5 ms).
+    // videoRate corrects the speed difference between the video and the chart.
     offsetMs: -4083,
     videoRate: 1.001759,
     chart: "/songs/basket-case/notes.mid",
@@ -145,11 +145,11 @@ export const SONGS = [
     album: "Metallica",
     year: 1991,
     videoId: "XZuM4zFg-60",
-    // Sincronizado automaticamente em 2026-12-12 (resíduo 11 ms).
-    // O sync marcou confiança baixa (33 de 63 janelas), mas as janelas fora
-    // da reta só têm correlação fraca: a mixagem do Rock Band difere do
-    // remaster. As que casam dão −3,66 a −3,70 s do início ao fim.
-    // videoRate corrige a diferença de velocidade entre o vídeo e o chart.
+    // Synced automatically on 2026-12-12 (residual 11 ms).
+    // The sync flagged low confidence (33 of 63 windows), but the windows off
+    // the line only correlate weakly: the Rock Band mix differs from the
+    // remaster. The ones that match give −3.66 to −3.70 s from start to end.
+    // videoRate corrects the speed difference between the video and the chart.
     offsetMs: -3697,
     videoRate: 1.000066,
     chart: "/songs/enter-sandman/notes.mid",
@@ -163,7 +163,7 @@ export const SONGS = [
     album: "American Idiot",
     year: 2004,
     videoId: "Ee_uujKuJMI",
-    // Sincronizado automaticamente em 2026-12-12 (resíduo 0 ms).
+    // Synced automatically on 2026-12-12 (residual 0 ms).
     offsetMs: -4751,
     chart: "/songs/american-idiot/notes.mid",
     cover: "/songs/american-idiot/album.jpg",
@@ -176,8 +176,8 @@ export const SONGS = [
     album: "Superunknown",
     year: 1994,
     videoId: "Y6Kz6aXsBSs",
-    // Sincronizado automaticamente em 2026-12-12 (resíduo 4 ms).
-    // videoRate corrige a diferença de velocidade entre o vídeo e o chart.
+    // Synced automatically on 2026-12-12 (residual 4 ms).
+    // videoRate corrects the speed difference between the video and the chart.
     offsetMs: -4353,
     videoRate: 1.000738,
     chart: "/songs/black-hole-sun/notes.mid",
@@ -191,7 +191,7 @@ export const SONGS = [
     album: "Fallen",
     year: 2003,
     videoId: "ltoaQo2ynSo",
-    // Sincronizado automaticamente em 2026-12-12 (resíduo 1 ms).
+    // Synced automatically on 2026-12-12 (residual 1 ms).
     offsetMs: 69,
     chart: "/songs/bring-me-to-life/notes.mid",
     cover: "/songs/bring-me-to-life/album.jpg",
@@ -204,7 +204,7 @@ export const SONGS = [
     album: "Abbey Road",
     year: 19696,
     videoId: "45cYwDMibGo",
-    // Sincronizado automaticamente em 2026-12-12 (resíduo 9 ms).
+    // Synced automatically on 2026-12-12 (residual 9 ms).
     offsetMs: -3971,
     chart: "/songs/come-together/notes.mid",
     cover: "/songs/come-together/album.jpg",
@@ -217,7 +217,7 @@ export const SONGS = [
     album: "Pablo Honey",
     year: 1993,
     videoId: "CZnj4pbYdmw",
-    // Sincronizado automaticamente em 2026-12-12 (resíduo 3 ms).
+    // Synced automatically on 2026-12-12 (residual 3 ms).
     offsetMs: -3990,
     chart: "/songs/creep/notes.mid",
     cover: "/songs/creep/album.jpg",
@@ -230,8 +230,8 @@ export const SONGS = [
     album: "Eye of the Tiger",
     year: 1982,
     videoId: "btPJPFnesV4",
-    // Sincronizado automaticamente em 2026-12-12 (resíduo 2 ms).
-    // videoRate corrige a diferença de velocidade entre o vídeo e o chart.
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
     offsetMs: -3733,
     videoRate: 1.000357,
     chart: "/songs/eye-of-the-tiger/notes.mid",
@@ -245,8 +245,8 @@ export const SONGS = [
     album: "Rage Against the Machine",
     year: 1992,
     videoId: "bWXazVhlyxQ",
-    // Sincronizado automaticamente em 2026-12-12 (resíduo 2 ms).
-    // videoRate corrige a diferença de velocidade entre o vídeo e o chart.
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
     offsetMs: -3892,
     videoRate: 1.001843,
     chart: "/songs/killing-in-the-name/notes.mid",
@@ -260,7 +260,7 @@ export const SONGS = [
     album: "Blur",
     year: 1997,
     videoId: "SSbBvKaM6sk",
-    // Sincronizado automaticamente em 2026-12-12 (resíduo 2 ms).
+    // Synced automatically on 2026-12-12 (residual 2 ms).
     offsetMs: -1666,
     chart: "/songs/song-2/notes.mid",
     cover: "/songs/song-2/album.jpg",
@@ -273,8 +273,8 @@ export const SONGS = [
     album: "Blood Sugar Sex Magik",
     year: 1991,
     videoId: "GLvohMXgcBo",
-    // Sincronizado automaticamente em 2026-12-12 (resíduo 5 ms).
-    // videoRate corrige a diferença de velocidade entre o vídeo e o chart.
+    // Synced automatically on 2026-12-12 (residual 5 ms).
+    // videoRate corrects the speed difference between the video and the chart.
     offsetMs: -5973,
     videoRate: 1.000777,
     chart: "/songs/under-the-bridge/notes.mid",
@@ -288,12 +288,1679 @@ export const SONGS = [
     album: "(What's the Story) Morning Glory?",
     year: 1995,
     videoId: "6hzrDeceEKc",
-    // Sincronizado automaticamente em 2026-12-12 (resíduo 2 ms).
-    // videoRate corrige a diferença de velocidade entre o vídeo e o chart.
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
     offsetMs: 10846,
     videoRate: 1.001355,
     chart: "/songs/wonderwall/notes.mid",
     cover: "/songs/wonderwall/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "smoke-on-the-water",
+    title: "Smoke on the Water",
+    artist: "Deep Purple",
+    album: "Machine Head",
+    year: 1972,
+    videoId: "Q2FzZSBD5LE",
+    // Synced automatically on 2026-12-12 (residual 3 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: 2457,
+    videoRate: 0.999197,
+    chart: "/songs/smoke-on-the-water/notes.mid",
+    cover: "/songs/smoke-on-the-water/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "numb",
+    title: "Numb",
+    artist: "Linkin Park",
+    album: "Meteora",
+    year: 2003,
+    videoId: "kXYiU_JCYtU",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: 549,
+    videoRate: 0.999638,
+    chart: "/songs/numb/notes.mid",
+    cover: "/songs/numb/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "take-me-out",
+    title: "Take Me Out",
+    artist: "Franz Ferdinand",
+    album: "Franz Ferdinand",
+    year: 2004,
+    videoId: "Ijk4j-r7qPA",
+    // Synced automatically on 2026-12-12 (residual 3 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -3389,
+    videoRate: 0.998794,
+    chart: "/songs/take-me-out/notes.mid",
+    cover: "/songs/take-me-out/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "buddy-holly",
+    title: "Buddy Holly",
+    artist: "Weezer",
+    album: "Weezer (The Blue Album)",
+    year: 1994,
+    videoId: "Kjr7US2Z9aY",
+    // Synced automatically on 2026-12-12 (residual 6 ms).
+    offsetMs: -3462,
+    chart: "/songs/buddy-holly/notes.mid",
+    cover: "/songs/buddy-holly/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "self-esteem",
+    title: "Self Esteem",
+    artist: "The Offspring",
+    album: "Smash",
+    year: 1994,
+    videoId: "Abrn8aVQ76Q",
+    // Synced automatically on 2026-12-12 (residual 3 ms).
+    offsetMs: 755,
+    chart: "/songs/self-esteem/notes.mid",
+    cover: "/songs/self-esteem/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "the-pretender",
+    title: "The Pretender",
+    artist: "Foo Fighters",
+    album: "Echoes, Silence, Patience & Grace",
+    year: 2007,
+    videoId: "SBjQ9tuuTJQ",
+    // Synced automatically on 2026-12-12 (residual 1 ms).
+    offsetMs: -4064,
+    chart: "/songs/the-pretender/notes.mid",
+    cover: "/songs/the-pretender/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "crazy-train",
+    title: "Crazy Train",
+    artist: "Ozzy Osbourne",
+    album: "Blizzard of Ozz",
+    year: 1980,
+    videoId: "Djrl6fu8myo",
+    // Synced automatically on 2026-12-12 (residual 7 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -3180,
+    videoRate: 1.000608,
+    chart: "/songs/crazy-train/notes.mid",
+    cover: "/songs/crazy-train/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "the-trooper",
+    title: "The Trooper",
+    artist: "Iron Maiden",
+    album: "Piece of Mind",
+    year: 1983,
+    videoId: "X4bgXH3sJ2Q",
+    // Synced automatically on 2026-12-12 (residual 3 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -4303,
+    videoRate: 1.000642,
+    chart: "/songs/the-trooper/notes.mid",
+    cover: "/songs/the-trooper/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "more-than-a-feeling",
+    title: "More Than a Feeling",
+    artist: "Boston",
+    album: "Boston",
+    year: 1976,
+    videoId: "F73MPfRgzAo",
+    // Synced automatically on 2026-12-12 (residual 10 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -4080,
+    videoRate: 1.0017,
+    chart: "/songs/more-than-a-feeling/notes.mid",
+    cover: "/songs/more-than-a-feeling/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "i-love-rock-n-roll",
+    title: "I Love Rock N' Roll",
+    artist: "Joan Jett & The Blackhearts",
+    album: "I Love Rock N' Roll",
+    year: 1981,
+    videoId: "wMsazR6Tnf8",
+    // Synced automatically on 2026-12-12 (residual 20 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: 24270,
+    videoRate: 0.993997,
+    chart: "/songs/i-love-rock-n-roll/notes.mid",
+    cover: "/songs/i-love-rock-n-roll/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "plush",
+    title: "Plush",
+    artist: "Stone Temple Pilots",
+    album: "Core",
+    year: 1992,
+    videoId: "tXhmwMdUKfA",
+    // Synced automatically on 2026-12-12 (residual 3 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -2791,
+    videoRate: 1.000503,
+    chart: "/songs/plush/notes.mid",
+    cover: "/songs/plush/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "man-in-the-box",
+    title: "Man in the Box",
+    artist: "Alice in Chains",
+    album: "Facelift",
+    year: 1991,
+    videoId: "m81hPTQ42lE",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -3468,
+    videoRate: 1.000624,
+    chart: "/songs/man-in-the-box/notes.mid",
+    cover: "/songs/man-in-the-box/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "misery-business",
+    title: "Misery Business",
+    artist: "Paramore",
+    album: "Riot!",
+    year: 2007,
+    videoId: "aCyGvGEtOwc",
+    // Synced automatically on 2026-12-12 (residual 1 ms).
+    offsetMs: -4521,
+    chart: "/songs/misery-business/notes.mid",
+    cover: "/songs/misery-business/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "welcome-to-the-black-parade",
+    title: "Welcome to the Black Parade",
+    artist: "My Chemical Romance",
+    album: "The Black Parade",
+    year: 2006,
+    videoId: "RRKJiM9Njr8",
+    // Synced automatically on 2026-12-12 (residual 1 ms).
+    offsetMs: 208,
+    chart: "/songs/welcome-to-the-black-parade/notes.mid",
+    cover: "/songs/welcome-to-the-black-parade/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "bat-country",
+    title: "Bat Country",
+    artist: "Avenged Sevenfold",
+    album: "City of Evil",
+    year: 2005,
+    videoId: "IHS3qJdxefY",
+    // Synced automatically on 2026-12-12 (residual 0 ms).
+    offsetMs: -4410,
+    chart: "/songs/bat-country/notes.mid",
+    cover: "/songs/bat-country/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "chop-suey",
+    title: "Chop Suey",
+    artist: "System of a Down",
+    album: "Toxicity",
+    year: 2001,
+    videoId: "CSvFpBOe8eY",
+    // Synced automatically on 2026-12-12 (residual 1 ms).
+    offsetMs: -3597,
+    chart: "/songs/chop-suey/notes.mid",
+    cover: "/songs/chop-suey/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "cherub-rock",
+    title: "Cherub Rock",
+    artist: "The Smashing Pumpkins",
+    album: "Siamese Dream",
+    year: 1993,
+    videoId: "q-KE9lvU810",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    offsetMs: -5162,
+    chart: "/songs/cherub-rock/notes.mid",
+    cover: "/songs/cherub-rock/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "alive",
+    title: "Alive",
+    artist: "Pearl Jam",
+    album: "Ten",
+    year: 1991,
+    videoId: "wGiTPgvKktM",
+    // Synced automatically on 2026-12-12 (residual 3 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -5105,
+    videoRate: 0.998241,
+    chart: "/songs/alive/notes.mid",
+    cover: "/songs/alive/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "best-of-you",
+    title: "Best of You",
+    artist: "Foo Fighters",
+    album: "In Your Honor",
+    year: 2005,
+    videoId: "h_L4Rixya64",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    offsetMs: -2925,
+    chart: "/songs/best-of-you/notes.mid",
+    cover: "/songs/best-of-you/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "learn-to-fly",
+    title: "Learn to Fly",
+    artist: "Foo Fighters",
+    album: "There Is Nothing Left to Lose",
+    year: 1999,
+    videoId: "1VQ_3sBZEm0",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: 27343,
+    videoRate: 0.999299,
+    chart: "/songs/learn-to-fly/notes.mid",
+    cover: "/songs/learn-to-fly/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "holiday",
+    title: "Holiday",
+    artist: "Green Day",
+    album: "American Idiot",
+    year: 2004,
+    videoId: "A1OqtIqzScI",
+    // Synced automatically on 2026-12-12 (residual 1 ms).
+    offsetMs: 19989,
+    chart: "/songs/holiday/notes.mid",
+    cover: "/songs/holiday/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "welcome-to-paradise",
+    title: "Welcome to Paradise",
+    artist: "Green Day",
+    album: "Dookie",
+    year: 1994,
+    videoId: "zKSkzUK_DnA",
+    // Synced automatically on 2026-12-12 (residual 3 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -4045,
+    videoRate: 1.001557,
+    chart: "/songs/welcome-to-paradise/notes.mid",
+    cover: "/songs/welcome-to-paradise/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "say-it-aint-so",
+    title: "Say It Ain't So",
+    artist: "Weezer",
+    album: "Weezer (The Blue Album)",
+    year: 1994,
+    videoId: "OoPHItnUFkw",
+    // Synced automatically on 2026-12-12 (residual 10 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -6145,
+    videoRate: 1.002237,
+    chart: "/songs/say-it-aint-so/notes.mid",
+    cover: "/songs/say-it-aint-so/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "even-flow",
+    title: "Even Flow",
+    artist: "Pearl Jam",
+    album: "Ten",
+    year: 1991,
+    videoId: "tkbgtVFlyCQ",
+    // Synced automatically on 2026-12-12 (residual 4 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -3573,
+    videoRate: 0.99813,
+    chart: "/songs/even-flow/notes.mid",
+    cover: "/songs/even-flow/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "reptilia",
+    title: "Reptilia",
+    artist: "The Strokes",
+    album: "Room on Fire",
+    year: 2003,
+    videoId: "b8-tXG8KrWs",
+    // Synced automatically on 2026-12-12 (residual 0 ms).
+    offsetMs: -1240,
+    chart: "/songs/reptilia/notes.mid",
+    cover: "/songs/reptilia/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "are-you-gonna-be-my-girl",
+    title: "Are You Gonna Be My Girl",
+    artist: "Jet",
+    album: "Get Born",
+    year: 2003,
+    videoId: "tuK6n2Lkza0",
+    // Synced automatically on 2026-12-12 (residual 4 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -4265,
+    videoRate: 1.001025,
+    chart: "/songs/are-you-gonna-be-my-girl/notes.mid",
+    cover: "/songs/are-you-gonna-be-my-girl/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "sex-on-fire",
+    title: "Sex on Fire",
+    artist: "Kings of Leon",
+    album: "Only by the Night",
+    year: 2008,
+    videoId: "RF0HhrwIwp0",
+    // Synced automatically on 2026-12-12 (residual 1 ms).
+    offsetMs: -1971,
+    chart: "/songs/sex-on-fire/notes.mid",
+    cover: "/songs/sex-on-fire/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "fell-in-love-with-a-girl",
+    title: "Fell in Love with a Girl",
+    artist: "The White Stripes",
+    album: "White Blood",
+    year: 2001,
+    videoId: "fTH71AAxXmM",
+    // Synced automatically on 2026-12-12 (residual 3 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: 5629,
+    videoRate: 0.998176,
+    chart: "/songs/fell-in-love-with-a-girl/notes.mid",
+    cover: "/songs/fell-in-love-with-a-girl/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "we-are-the-champions",
+    title: "We Are the Champions",
+    artist: "Queen",
+    album: "News of the World",
+    year: 1977,
+    videoId: "04854XqcfCY",
+    // Synced automatically on 2026-12-12 (residual 13 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -3516,
+    videoRate: 1.000768,
+    chart: "/songs/we-are-the-champions/notes.mid",
+    cover: "/songs/we-are-the-champions/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "peace-sells",
+    title: "Peace Sells",
+    artist: "Megadeth",
+    album: "Peace Sells... but Who's Buying?",
+    year: 1985,
+    videoId: "LVhJy-CR64Q",
+    // Synced automatically on 2026-12-12 (residual 3 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -3108,
+    videoRate: 0.999567,
+    chart: "/songs/peace-sells/notes.mid",
+    cover: "/songs/peace-sells/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "raining-blood",
+    title: "Raining Blood",
+    artist: "Slayer",
+    album: "Reign in Blood",
+    year: 1986,
+    videoId: "CkaE237oiwE",
+    // Synced automatically on 2026-12-12 (residual 6 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -8481,
+    videoRate: 0.999518,
+    chart: "/songs/raining-blood/notes.mid",
+    cover: "/songs/raining-blood/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "holy-diver",
+    title: "Holy Diver",
+    artist: "Dio",
+    album: "Holy Diver",
+    year: 1983,
+    videoId: "EhGEGIBGLu8",
+    // Synced automatically on 2026-12-12 (residual 5 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: 1839,
+    videoRate: 0.999746,
+    chart: "/songs/holy-diver/notes.mid",
+    cover: "/songs/holy-diver/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "dr-feelgood",
+    title: "Dr. Feelgood",
+    artist: "Mötley Crüe",
+    album: "Dr. Feelgood",
+    year: 1989,
+    videoId: "afH9FI5KdfU",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    offsetMs: -3718,
+    chart: "/songs/dr-feelgood/notes.mid",
+    cover: "/songs/dr-feelgood/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "wanted-dead-or-alive",
+    title: "Wanted Dead or Alive",
+    artist: "Bon Jovi",
+    album: "Slippery When Wet",
+    year: 1986,
+    videoId: "xTTZQp5xKyg",
+    // Synced automatically on 2026-12-12 (residual 6 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: 557,
+    videoRate: 1.0001,
+    chart: "/songs/wanted-dead-or-alive/notes.mid",
+    cover: "/songs/wanted-dead-or-alive/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "runnin-down-a-dream",
+    title: "Runnin' Down a Dream",
+    artist: "Tom Petty",
+    album: "Full Moon Fever",
+    year: 1939,
+    videoId: "fSkuDxvJFm8",
+    // Synced automatically on 2026-12-12 (residual 14 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: 398,
+    videoRate: 0.997527,
+    chart: "/songs/runnin-down-a-dream/notes.mid",
+    cover: "/songs/runnin-down-a-dream/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "dani-california",
+    title: "Dani California",
+    artist: "Red Hot Chili Peppers",
+    album: "Stadium Arcadium",
+    year: 2006,
+    videoId: "Sb5aq5HcS1A",
+    // Synced automatically on 2026-12-12 (residual 5 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -3847,
+    videoRate: 1.000104,
+    chart: "/songs/dani-california/notes.mid",
+    cover: "/songs/dani-california/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "monkey-wrench",
+    title: "Monkey Wrench",
+    artist: "Foo Fighters",
+    album: "The Colour and the Shape",
+    year: 1997,
+    videoId: "I7rCNiiNPxA",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: 32902,
+    videoRate: 0.998764,
+    chart: "/songs/monkey-wrench/notes.mid",
+    cover: "/songs/monkey-wrench/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "all-my-life",
+    title: "All My Life",
+    artist: "Foo Fighters",
+    album: "One by One",
+    year: 2002,
+    videoId: "xQ04WbgI9rg",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: 2025,
+    videoRate: 1.001203,
+    chart: "/songs/all-my-life/notes.mid",
+    cover: "/songs/all-my-life/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "times-like-these",
+    title: "Times Like These",
+    artist: "Foo Fighters",
+    album: "One by One",
+    year: 2002,
+    videoId: "cwLBAuem5K4",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -3132,
+    videoRate: 1.000935,
+    chart: "/songs/times-like-these/notes.mid",
+    cover: "/songs/times-like-these/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "boulevard-of-broken-dreams",
+    title: "Boulevard of Broken Dreams",
+    artist: "Green Day",
+    album: "American Idiot",
+    year: 2004,
+    videoId: "Soa3gO7tL-c",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: 19690,
+    videoRate: 1.001142,
+    chart: "/songs/boulevard-of-broken-dreams/notes.mid",
+    cover: "/songs/boulevard-of-broken-dreams/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "longview",
+    title: "Longview",
+    artist: "Green Day",
+    album: "Dookie",
+    year: 1994,
+    videoId: "42BBdzzgPNM",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -3856,
+    videoRate: 0.999449,
+    chart: "/songs/longview/notes.mid",
+    cover: "/songs/longview/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "breed",
+    title: "Breed",
+    artist: "Nirvana",
+    album: "Nevermind",
+    year: 1991,
+    videoId: "KsGkQAi0kUI",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -465,
+    videoRate: 1.00092,
+    chart: "/songs/breed/notes.mid",
+    cover: "/songs/breed/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "my-name-is-jonas",
+    title: "My Name Is Jonas",
+    artist: "Weezer",
+    album: "Weezer (The Blue Album)",
+    year: 1994,
+    videoId: "qsXmTBTcHz8",
+    // Synced automatically on 2026-12-12 (residual 3 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -3193,
+    videoRate: 0.998274,
+    chart: "/songs/my-name-is-jonas/notes.mid",
+    cover: "/songs/my-name-is-jonas/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "give-it-away",
+    title: "Give It Away",
+    artist: "Red Hot Chili Peppers",
+    album: "Blood Sugar Sex Magik",
+    year: 1991,
+    videoId: "Mr_uHJPUlO8",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: 445,
+    videoRate: 1.000071,
+    chart: "/songs/give-it-away/notes.mid",
+    cover: "/songs/give-it-away/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "bark-at-the-moon",
+    title: "Bark at the Moon",
+    artist: "Ozzy Osbourne",
+    album: "Bark at the Moon",
+    year: 1983,
+    videoId: "mLRhvoO5H_Q",
+    // Synced automatically on 2026-12-12 (residual 4 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -4454,
+    videoRate: 1.000636,
+    chart: "/songs/bark-at-the-moon/notes.mid",
+    cover: "/songs/bark-at-the-moon/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "walk-this-way",
+    title: "Walk This Way",
+    artist: "Aerosmith",
+    album: "Aerosmith's Greatest Hits",
+    year: 1975,
+    videoId: "4c8O2n1Gfto",
+    // Synced automatically on 2026-12-12 (residual 3 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -4046,
+    videoRate: 0.999325,
+    chart: "/songs/walk-this-way/notes.mid",
+    cover: "/songs/walk-this-way/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "i-want-it-all",
+    title: "I Want It All",
+    artist: "Queen",
+    album: "The Miracle",
+    year: 1989,
+    videoId: "TuWvuuXgA48",
+    // Synced automatically on 2026-12-12 (residual 6 ms).
+    offsetMs: -4269,
+    chart: "/songs/i-want-it-all/notes.mid",
+    cover: "/songs/i-want-it-all/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "pinball-wizard",
+    title: "Pinball Wizard",
+    artist: "The Who",
+    album: "Tommy",
+    year: 1969,
+    videoId: "nwwoK-1p8Nk",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    offsetMs: -2022,
+    chart: "/songs/pinball-wizard/notes.mid",
+    cover: "/songs/pinball-wizard/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "day-tripper",
+    title: "Day Tripper",
+    artist: "The Beatles",
+    album: "Singles and B-Sides",
+    year: 19653,
+    videoId: "AYZlME0mQB8",
+    // Synced automatically on 2026-12-12 (residual 1 ms).
+    offsetMs: -1818,
+    chart: "/songs/day-tripper/notes.mid",
+    cover: "/songs/day-tripper/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "helter-skelter",
+    title: "Helter Skelter",
+    artist: "The Beatles",
+    album: "The Beatles (The White Album)",
+    year: 196824,
+    videoId: "SQubfv2p6kw",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: 6755,
+    videoRate: 1.000235,
+    chart: "/songs/helter-skelter/notes.mid",
+    cover: "/songs/helter-skelter/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "you-give-love-a-bad-name",
+    title: "You Give Love a Bad Name",
+    artist: "Bon Jovi",
+    album: "Slippery When Wet",
+    year: 1986,
+    videoId: "KrZHPOeOxQQ",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: 3211,
+    videoRate: 0.999248,
+    chart: "/songs/you-give-love-a-bad-name/notes.mid",
+    cover: "/songs/you-give-love-a-bad-name/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "revolution",
+    title: "Revolution",
+    artist: "The Beatles",
+    album: "Singles and B-Sides",
+    year: 196826,
+    videoId: "AFckPkukF7g",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -3768,
+    videoRate: 1.000228,
+    chart: "/songs/revolution/notes.mid",
+    cover: "/songs/revolution/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "back-in-the-u-s-s-r",
+    title: "Back in the U.S.S.R.",
+    artist: "The Beatles",
+    album: "The Beatles (The White Album)",
+    year: 196824,
+    videoId: "dc2tJqnkLLA",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -11081,
+    videoRate: 1.000261,
+    chart: "/songs/back-in-the-u-s-s-r/notes.mid",
+    cover: "/songs/back-in-the-u-s-s-r/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "twist-and-shout",
+    title: "Twist and Shout",
+    artist: "The Beatles",
+    album: "Please Please Me",
+    year: 196322,
+    videoId: "2RicaUqd9Hg",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -2711,
+    videoRate: 1.000599,
+    chart: "/songs/twist-and-shout/notes.mid",
+    cover: "/songs/twist-and-shout/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "i-saw-her-standing-there",
+    title: "I Saw Her Standing There",
+    artist: "The Beatles",
+    album: "Please Please Me",
+    year: 196322,
+    videoId: "oxwAB3SECtc",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -1892,
+    videoRate: 1.000797,
+    chart: "/songs/i-saw-her-standing-there/notes.mid",
+    cover: "/songs/i-saw-her-standing-there/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "here-comes-the-sun",
+    title: "Here Comes the Sun",
+    artist: "The Beatles",
+    album: "Abbey Road",
+    year: 196926,
+    videoId: "KQetemT1sWc",
+    // Synced automatically on 2026-12-12 (residual 4 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -3690,
+    videoRate: 1.000974,
+    chart: "/songs/here-comes-the-sun/notes.mid",
+    cover: "/songs/here-comes-the-sun/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "dont-stop-me-now",
+    title: "Don't Stop Me Now",
+    artist: "Queen",
+    album: "Jazz",
+    year: 1978,
+    videoId: "mGEISrJFJ54",
+    // Synced automatically on 2026-12-12 (residual 0 ms).
+    offsetMs: -4191,
+    chart: "/songs/dont-stop-me-now/notes.mid",
+    cover: "/songs/dont-stop-me-now/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "baba-oriley",
+    title: "Baba O'Riley",
+    artist: "The Who",
+    album: "Who's Next",
+    year: 1971,
+    videoId: "x2KRpRMSu4g",
+    // Synced automatically on 2026-12-12 (residual 12 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -2880,
+    videoRate: 1.004003,
+    chart: "/songs/baba-oriley/notes.mid",
+    cover: "/songs/baba-oriley/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "who-are-you",
+    title: "Who Are You",
+    artist: "The Who",
+    album: "Who Are You",
+    year: 1970,
+    videoId: "LYb_nqU_43w",
+    // Synced automatically on 2026-12-12 (residual 10 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -5850,
+    videoRate: 0.996769,
+    chart: "/songs/who-are-you/notes.mid",
+    cover: "/songs/who-are-you/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "red-barchetta",
+    title: "Red Barchetta",
+    artist: "Rush",
+    album: "Moving Pictures",
+    year: 1981,
+    videoId: "_LXKZq0fYDw",
+    // Synced automatically on 2026-12-12 (residual 11 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -6764,
+    videoRate: 0.998451,
+    chart: "/songs/red-barchetta/notes.mid",
+    cover: "/songs/red-barchetta/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "sweet-emotion",
+    title: "Sweet Emotion",
+    artist: "Aerosmith",
+    album: "Aerosmith's Greatest Hits",
+    year: 1975,
+    videoId: "WKP1JF6xeyY",
+    // Synced automatically on 2026-12-12 (residual 21 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -4855,
+    videoRate: 1.001149,
+    chart: "/songs/sweet-emotion/notes.mid",
+    cover: "/songs/sweet-emotion/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "aqualung",
+    title: "Aqualung",
+    artist: "Jethro Tull",
+    album: "Aqualung",
+    year: 1971,
+    videoId: "N4zPu3ISCGs",
+    // Synced automatically on 2026-12-12 (residual 11 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: 1106,
+    videoRate: 1.001428,
+    chart: "/songs/aqualung/notes.mid",
+    cover: "/songs/aqualung/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "rockn-me",
+    title: "Rock'n Me",
+    artist: "Steve Miller Band",
+    album: "Fly Like an Eagle",
+    year: 1976,
+    videoId: "baWTjg1QqS8",
+    // Synced automatically on 2026-12-12 (residual 9 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -4439,
+    videoRate: 0.996734,
+    chart: "/songs/rockn-me/notes.mid",
+    cover: "/songs/rockn-me/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "all-right-now",
+    title: "All Right Now",
+    artist: "Free",
+    album: "Fire and Water",
+    year: 1970,
+    videoId: "7cQ4jNDRTOo",
+    // Synced automatically on 2026-12-12 (residual 9 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -3882,
+    videoRate: 1.000527,
+    chart: "/songs/all-right-now/notes.mid",
+    cover: "/songs/all-right-now/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "hold-on-loosely",
+    title: "Hold On Loosely",
+    artist: ".38 Special",
+    album: "Wild-Eyed Southern Boys",
+    year: 1981,
+    videoId: "ikHvz4zfZrw",
+    // Synced automatically on 2026-12-12 (residual 5 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -2804,
+    videoRate: 0.9975,
+    chart: "/songs/hold-on-loosely/notes.mid",
+    cover: "/songs/hold-on-loosely/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "synchronicity-ii",
+    title: "Synchronicity II",
+    artist: "The Police",
+    album: "Synchronicity",
+    year: 1983,
+    videoId: "GXOtnBX7qfA",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: 462,
+    videoRate: 1.000077,
+    chart: "/songs/synchronicity-ii/notes.mid",
+    cover: "/songs/synchronicity-ii/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "friday-im-in-love",
+    title: "Friday I'm in Love",
+    artist: "The Cure",
+    album: "Wish",
+    year: 1992,
+    videoId: "mGgMZpGYiy8",
+    // Synced automatically on 2026-12-12 (residual 5 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -502,
+    videoRate: 0.999574,
+    chart: "/songs/friday-im-in-love/notes.mid",
+    cover: "/songs/friday-im-in-love/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "love-will-tear-us-apart",
+    title: "Love Will Tear Us Apart",
+    artist: "Joy Division",
+    album: "Love Will Tear Us Apart",
+    year: 1980,
+    videoId: "674KGKRQBPE",
+    // Synced automatically on 2026-12-12 (residual 1 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -2916,
+    videoRate: 1.001126,
+    chart: "/songs/love-will-tear-us-apart/notes.mid",
+    cover: "/songs/love-will-tear-us-apart/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "hash-pipe",
+    title: "Hash Pipe",
+    artist: "Weezer",
+    album: "Weezer (The Green Album)",
+    year: 2001,
+    videoId: "_9BGLtqqkVI",
+    // Synced automatically on 2026-12-12 (residual 6 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -2238,
+    videoRate: 1.000915,
+    chart: "/songs/hash-pipe/notes.mid",
+    cover: "/songs/hash-pipe/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "she",
+    title: "She",
+    artist: "Green Day",
+    album: "Dookie",
+    year: 1994,
+    videoId: "cXGSKEjR6_U",
+    // Synced automatically on 2026-12-12 (residual 3 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -2410,
+    videoRate: 0.999753,
+    chart: "/songs/she/notes.mid",
+    cover: "/songs/she/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "jesus-of-suburbia",
+    title: "Jesus of Suburbia",
+    artist: "Green Day",
+    album: "American Idiot",
+    year: 2004,
+    videoId: "4z7oi-QxE8s",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -3176,
+    videoRate: 1.001291,
+    chart: "/songs/jesus-of-suburbia/notes.mid",
+    cover: "/songs/jesus-of-suburbia/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "know-your-enemy",
+    title: "Know Your Enemy",
+    artist: "Green Day",
+    album: "21st Century Breakdown",
+    year: 2009,
+    videoId: "-a2ORH29HOY",
+    // Synced automatically on 2026-12-12 (residual 0 ms).
+    offsetMs: -3509,
+    chart: "/songs/know-your-enemy/notes.mid",
+    cover: "/songs/know-your-enemy/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "this-is-a-call",
+    title: "This Is a Call",
+    artist: "Foo Fighters",
+    album: "Foo Fighters",
+    year: 1995,
+    videoId: "h-Rnr3wTX9I",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: 190,
+    videoRate: 1.001532,
+    chart: "/songs/this-is-a-call/notes.mid",
+    cover: "/songs/this-is-a-call/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "rope",
+    title: "Rope",
+    artist: "Foo Fighters",
+    album: "Wasting Light",
+    year: 2011,
+    videoId: "kbpqZT_56Ns",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -3254,
+    videoRate: 1.001172,
+    chart: "/songs/rope/notes.mid",
+    cover: "/songs/rope/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "long-road-to-ruin",
+    title: "Long Road to Ruin",
+    artist: "Foo Fighters",
+    album: "Echoes, Silence, Patience & Grace",
+    year: 2007,
+    videoId: "lMsO8JU_huY",
+    // Synced automatically on 2026-12-12 (residual 1 ms).
+    offsetMs: 1711,
+    chart: "/songs/long-road-to-ruin/notes.mid",
+    cover: "/songs/long-road-to-ruin/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "suck-my-kiss",
+    title: "Suck My Kiss",
+    artist: "Red Hot Chili Peppers",
+    album: "Blood Sugar Sex Magik",
+    year: 1991,
+    videoId: "C6jElKMMOWM",
+    // Synced automatically on 2026-12-12 (residual 7 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -3984,
+    videoRate: 0.999797,
+    chart: "/songs/suck-my-kiss/notes.mid",
+    cover: "/songs/suck-my-kiss/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "black",
+    title: "Black",
+    artist: "Pearl Jam",
+    album: "Ten",
+    year: 1991,
+    videoId: "qgaRVvAKoqQ",
+    // Synced automatically on 2026-12-12 (residual 7 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -7413,
+    videoRate: 0.998094,
+    chart: "/songs/black/notes.mid",
+    cover: "/songs/black/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "rusty-cage",
+    title: "Rusty Cage",
+    artist: "Soundgarden",
+    album: "Badmotorfinger",
+    year: 1991,
+    videoId: "uOqP3wj2x14",
+    // Synced automatically on 2026-12-12 (residual 7 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -3755,
+    videoRate: 1.000208,
+    chart: "/songs/rusty-cage/notes.mid",
+    cover: "/songs/rusty-cage/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "no-excuses",
+    title: "No Excuses",
+    artist: "Alice in Chains",
+    album: "Jar of Flies",
+    year: 1994,
+    videoId: "r80HF68KM8g",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -3814,
+    videoRate: 1.000636,
+    chart: "/songs/no-excuses/notes.mid",
+    cover: "/songs/no-excuses/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "interstate-love-song",
+    title: "Interstate Love Song",
+    artist: "Stone Temple Pilots",
+    album: "Purple",
+    year: 1994,
+    videoId: "yjJL9DGU7Gg",
+    // Synced automatically on 2026-12-12 (residual 3 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: 30094,
+    videoRate: 1.001878,
+    chart: "/songs/interstate-love-song/notes.mid",
+    cover: "/songs/interstate-love-song/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "sex-type-thing",
+    title: "Sex Type Thing",
+    artist: "Stone Temple Pilots",
+    album: "Core",
+    year: 1992,
+    videoId: "xlp9bPRRGgM",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -2918,
+    videoRate: 1.001022,
+    chart: "/songs/sex-type-thing/notes.mid",
+    cover: "/songs/sex-type-thing/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "pretend-were-dead",
+    title: "Pretend We're Dead",
+    artist: "L7",
+    album: "Bricks Are Heavy",
+    year: 1992,
+    videoId: "NAdlZ2F-fs8",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -1739,
+    videoRate: 0.998702,
+    chart: "/songs/pretend-were-dead/notes.mid",
+    cover: "/songs/pretend-were-dead/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "what-i-got",
+    title: "What I Got",
+    artist: "Sublime",
+    album: "Sublime",
+    year: 1996,
+    videoId: "0Uc3ZrmhDN4",
+    // Synced automatically on 2026-12-12 (residual 9 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -1688,
+    videoRate: 1.001084,
+    chart: "/songs/what-i-got/notes.mid",
+    cover: "/songs/what-i-got/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "down",
+    title: "Down",
+    artist: "311",
+    album: "311",
+    year: 1995,
+    videoId: "l_hkVets4sU",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -5084,
+    videoRate: 0.998047,
+    chart: "/songs/down/notes.mid",
+    cover: "/songs/down/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "pardon-me",
+    title: "Pardon Me",
+    artist: "Incubus",
+    album: "Make Yourself",
+    year: 1999,
+    videoId: "PXzuDXZwZtI",
+    // Synced automatically on 2026-12-12 (residual 8 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -18788,
+    videoRate: 0.998766,
+    chart: "/songs/pardon-me/notes.mid",
+    cover: "/songs/pardon-me/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "freak-on-a-leash",
+    title: "Freak on a Leash",
+    artist: "KoRn",
+    album: "Follow the Leader",
+    year: 1998,
+    videoId: "jRGrNDV2mKc",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    offsetMs: -683,
+    chart: "/songs/freak-on-a-leash/notes.mid",
+    cover: "/songs/freak-on-a-leash/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "duality",
+    title: "Duality",
+    artist: "Slipknot",
+    album: "Vol. 3: (The Subliminal Verses)",
+    year: 2004,
+    videoId: "B_kFvxHBeCw",
+    // Synced automatically on 2026-12-12 (residual 0 ms).
+    offsetMs: -3040,
+    chart: "/songs/duality/notes.mid",
+    cover: "/songs/duality/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "before-i-forget",
+    title: "Before I Forget",
+    artist: "Slipknot",
+    album: "Vol. 3: (The Subliminal Verses)",
+    year: 2004,
+    videoId: "UXcB1X9G1Uo",
+    // Synced automatically on 2026-12-12 (residual 1 ms).
+    offsetMs: -3610,
+    chart: "/songs/before-i-forget/notes.mid",
+    cover: "/songs/before-i-forget/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "blood-and-thunder",
+    title: "Blood and Thunder",
+    artist: "Mastodon",
+    album: "Leviathan",
+    year: 2004,
+    videoId: "v-Su1YXQYek",
+    // Synced automatically on 2026-12-12 (residual 8 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -4747,
+    videoRate: 0.996889,
+    chart: "/songs/blood-and-thunder/notes.mid",
+    cover: "/songs/blood-and-thunder/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "tears-dont-fall",
+    title: "Tears Don't Fall",
+    artist: "Bullet for My Valentine",
+    album: "The Poison",
+    year: 2006,
+    videoId: "O__jrH6MNFc",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    offsetMs: -5578,
+    chart: "/songs/tears-dont-fall/notes.mid",
+    cover: "/songs/tears-dont-fall/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "my-curse",
+    title: "My Curse",
+    artist: "Killswitch Engage",
+    album: "As Daylight Dies",
+    year: 2006,
+    videoId: "iPW9AbRMwFU",
+    // Synced automatically on 2026-12-12 (residual 1 ms).
+    offsetMs: -3485,
+    chart: "/songs/my-curse/notes.mid",
+    cover: "/songs/my-curse/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "beast-and-the-harlot",
+    title: "Beast and the Harlot",
+    artist: "Avenged Sevenfold",
+    album: "City of Evil",
+    year: 2005,
+    videoId: "QRJbIXezn8c",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -3735,
+    videoRate: 0.99886,
+    chart: "/songs/beast-and-the-harlot/notes.mid",
+    cover: "/songs/beast-and-the-harlot/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "almost-easy",
+    title: "Almost Easy",
+    artist: "Avenged Sevenfold",
+    album: "Avenged Sevenfold",
+    year: 2007,
+    videoId: "Fi_GN1pHCVc",
+    // Synced automatically on 2026-12-12 (residual 1 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -1036,
+    videoRate: 1.00012,
+    chart: "/songs/almost-easy/notes.mid",
+    cover: "/songs/almost-easy/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "2-minutes-to-midnight",
+    title: "2 Minutes to Midnight",
+    artist: "Iron Maiden",
+    album: "Powerslave",
+    year: 1984,
+    videoId: "9qbRHY1l0vc",
+    // Synced automatically on 2026-12-12 (residual 7 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -1941,
+    videoRate: 0.999142,
+    chart: "/songs/2-minutes-to-midnight/notes.mid",
+    cover: "/songs/2-minutes-to-midnight/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "battery",
+    title: "Battery",
+    artist: "Metallica",
+    album: "Master of Puppets",
+    year: 1986,
+    videoId: "a_ITtP033RI",
+    // Synced automatically on 2026-12-12 (residual 6 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -3016,
+    videoRate: 1.001728,
+    chart: "/songs/battery/notes.mid",
+    cover: "/songs/battery/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "ride-the-lightning",
+    title: "Ride the Lightning",
+    artist: "Metallica",
+    album: "Ride the Lightning",
+    year: 1984,
+    videoId: "DVOImtJY7po",
+    // Synced automatically on 2026-12-12 (residual 5 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -4179,
+    videoRate: 0.998759,
+    chart: "/songs/ride-the-lightning/notes.mid",
+    cover: "/songs/ride-the-lightning/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "caught-in-a-mosh",
+    title: "Caught in a Mosh",
+    artist: "Anthrax",
+    album: "Among the Living",
+    year: 1987,
+    videoId: "XphUURIAx5g",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -4644,
+    videoRate: 0.999931,
+    chart: "/songs/caught-in-a-mosh/notes.mid",
+    cover: "/songs/caught-in-a-mosh/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "rainbow-in-the-dark",
+    title: "Rainbow in the Dark",
+    artist: "Dio",
+    album: "Holy Diver",
+    year: 1983,
+    videoId: "nNDGsDwUaXo",
+    // Synced automatically on 2026-12-12 (residual 5 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -4029,
+    videoRate: 1.000655,
+    chart: "/songs/rainbow-in-the-dark/notes.mid",
+    cover: "/songs/rainbow-in-the-dark/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "no-one-like-you",
+    title: "No One Like You",
+    artist: "Scorpions",
+    album: "Comeblack",
+    year: 2011,
+    videoId: "FFlPgTPvRJc",
+    // Synced automatically on 2026-12-12 (residual 0 ms).
+    offsetMs: -3068,
+    chart: "/songs/no-one-like-you/notes.mid",
+    cover: "/songs/no-one-like-you/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "photograph",
+    title: "Photograph",
+    artist: "Def Leppard",
+    album: "Pyromania",
+    year: 1983,
+    videoId: "5J-UPxcRga4",
+    // Synced automatically on 2026-12-12 (residual 4 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -1797,
+    videoRate: 0.99827,
+    chart: "/songs/photograph/notes.mid",
+    cover: "/songs/photograph/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "nothin-but-a-good-time",
+    title: "Nothin' but a Good Time",
+    artist: "Poison",
+    album: "Open Up and Say... Ahh!",
+    year: 1988,
+    videoId: "_88L-CU7PD4",
+    // Synced automatically on 2026-12-12 (residual 5 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: 39825,
+    videoRate: 0.99948,
+    chart: "/songs/nothin-but-a-good-time/notes.mid",
+    cover: "/songs/nothin-but-a-good-time/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "cult-of-personality",
+    title: "Cult of Personality",
+    artist: "Living Colour",
+    album: "Vivid",
+    year: 1988,
+    videoId: "7xxgRUyzgs0",
+    // Synced automatically on 2026-12-12 (residual 1 ms).
+    offsetMs: 75,
+    chart: "/songs/cult-of-personality/notes.mid",
+    cover: "/songs/cult-of-personality/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "mountain-song",
+    title: "Mountain Song",
+    artist: "Jane's Addiction",
+    album: "Nothing's Shocking",
+    year: 1988,
+    videoId: "daqWqAM5EC4",
+    // Synced automatically on 2026-12-12 (residual 5 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -5982,
+    videoRate: 1.001585,
+    chart: "/songs/mountain-song/notes.mid",
+    cover: "/songs/mountain-song/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "wheels",
+    title: "Wheels",
+    artist: "Foo Fighters",
+    album: "Greatest Hits",
+    year: 2009,
+    videoId: "52vvt1f3sYw",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: 2714,
+    videoRate: 1.000089,
+    chart: "/songs/wheels/notes.mid",
+    cover: "/songs/wheels/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "stacked-actors",
+    title: "Stacked Actors",
+    artist: "Foo Fighters",
+    album: "There Is Nothing Left to Lose",
+    year: 1999,
+    videoId: "qj91k4Omyfo",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -4451,
+    videoRate: 1.000485,
+    chart: "/songs/stacked-actors/notes.mid",
+    cover: "/songs/stacked-actors/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "breakout",
+    title: "Breakout",
+    artist: "Foo Fighters",
+    album: "There Is Nothing Left to Lose",
+    year: 1999,
+    videoId: "4eNBM17tkjI",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: 46213,
+    videoRate: 1.000261,
+    chart: "/songs/breakout/notes.mid",
+    cover: "/songs/breakout/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "21-guns",
+    title: "21 Guns",
+    artist: "Green Day",
+    album: "21st Century Breakdown",
+    year: 2009,
+    videoId: "r00ikilDxW4",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    offsetMs: -4965,
+    chart: "/songs/21-guns/notes.mid",
+    cover: "/songs/21-guns/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "minority",
+    title: "Minority",
+    artist: "Green Day",
+    album: "Warning",
+    year: 2000,
+    videoId: "cDBlqu6KF4k",
+    // Synced automatically on 2026-12-12 (residual 1 ms).
+    offsetMs: -3119,
+    chart: "/songs/minority/notes.mid",
+    cover: "/songs/minority/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "hitchin-a-ride",
+    title: "Hitchin' a Ride",
+    artist: "Green Day",
+    album: "Nimrod",
+    year: 1997,
+    videoId: "4Sc81yxo600",
+    // Synced automatically on 2026-12-12 (residual 3 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: 366,
+    videoRate: 1.001865,
+    chart: "/songs/hitchin-a-ride/notes.mid",
+    cover: "/songs/hitchin-a-ride/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "nice-guys-finish-last",
+    title: "Nice Guys Finish Last",
+    artist: "Green Day",
+    album: "Nimrod",
+    year: 1997,
+    videoId: "n4qZ1dicRWk",
+    // Synced automatically on 2026-12-12 (residual 3 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: 50839,
+    videoRate: 1.001759,
+    chart: "/songs/nice-guys-finish-last/notes.mid",
+    cover: "/songs/nice-guys-finish-last/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "letterbomb",
+    title: "Letterbomb",
+    artist: "Green Day",
+    album: "American Idiot",
+    year: 2004,
+    videoId: "I3ANFE3S800",
+    // Synced automatically on 2026-12-12 (residual 4 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -1650,
+    videoRate: 1.000895,
+    chart: "/songs/letterbomb/notes.mid",
+    cover: "/songs/letterbomb/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "geek-stink-breath",
+    title: "Geek Stink Breath",
+    artist: "Green Day",
+    album: "Insomniac",
+    year: 1995,
+    videoId: "fr2T-Rcgq1c",
+    // Synced automatically on 2026-12-12 (residual 4 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -437,
+    videoRate: 1.000782,
+    chart: "/songs/geek-stink-breath/notes.mid",
+    cover: "/songs/geek-stink-breath/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "el-scorcho",
+    title: "El Scorcho",
+    artist: "Weezer",
+    album: "Pinkerton",
+    year: 1996,
+    videoId: "okthJIVbi6g",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -1892,
+    videoRate: 0.999289,
+    chart: "/songs/el-scorcho/notes.mid",
+    cover: "/songs/el-scorcho/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "pork-and-beans",
+    title: "Pork and Beans",
+    artist: "Weezer",
+    album: "Weezer (The Red Album)",
+    year: 2008,
+    videoId: "PQHPYelqr0E",
+    // Synced automatically on 2026-12-12 (residual 5 ms).
+    offsetMs: 4664,
+    chart: "/songs/pork-and-beans/notes.mid",
+    cover: "/songs/pork-and-beans/album.jpg",
+    charter: "Harmonix",
+  },
+  {
+    id: "island-in-the-sun",
+    title: "Island in the Sun",
+    artist: "Weezer",
+    album: "Weezer (The Green Album)",
+    year: 2001,
+    videoId: "erG5rgNYSdk",
+    // Synced automatically on 2026-12-12 (residual 2 ms).
+    // videoRate corrects the speed difference between the video and the chart.
+    offsetMs: -3044,
+    videoRate: 1.000127,
+    chart: "/songs/island-in-the-sun/notes.mid",
+    cover: "/songs/island-in-the-sun/album.jpg",
     charter: "Harmonix",
   },
 ];

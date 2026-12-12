@@ -2,7 +2,7 @@ import { DIFFICULTIES, exportJsonChart } from "@gh/charts";
 import type { Difficulty } from "@gh/engine";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SONGS } from "../../../song-catalog.ts";
-import { errorText, invalidVideo, ui } from "../i18n/pt-BR.ts";
+import { errorText, invalidVideo, ui } from "../i18n/index.ts";
 import {
   isOffsetAdjustable,
   offsetsFor,
@@ -58,7 +58,7 @@ export function Difficulties({
           disabled={!choose}
           onClick={() => choose?.(d.id)}
         >
-          {d.label}
+          {ui.difficulties[d.id]}
         </button>
       ))}
     </div>
@@ -74,7 +74,7 @@ export function Hint({ status, id }: { status: Status; id: string }) {
   );
 }
 
-/** Lowercase without accents, so "nao" finds "Não". */
+/** Lowercase without accents, so "cafe" finds "Café". */
 const fold = (text: string) =>
   text
     .normalize("NFD")
@@ -100,7 +100,11 @@ export function setlistGroups(query: string) {
     }));
 }
 
-const customSong = { id: "custom", title: ui.custom, artist: ui.youtube };
+const customSong = () => ({
+  id: "custom",
+  title: ui.custom,
+  artist: ui.youtube,
+});
 
 function navigate(event: KeyboardEvent) {
   if (
@@ -250,7 +254,9 @@ export function Menu({
           ? current.difficulty
           : fallback.id,
       });
-      setStatus({ message: ui.imported(found.map((d) => d.label)) });
+      setStatus({
+        message: ui.imported(found.map((d) => ui.difficulties[d.id])),
+      });
       editor.current?.close();
     } catch (e) {
       setStatus({ message: ui.importError(errorText(e)), error: true });
@@ -337,7 +343,7 @@ export function Menu({
             <ul>
               <li>
                 <SetlistEntry
-                  item={customSong}
+                  item={customSong()}
                   number={SONGS.length + 1}
                   active={song.id === "custom"}
                   choose={choose}

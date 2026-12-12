@@ -1,7 +1,7 @@
 import { Container, RendererType } from "pixi.js";
 import { makeArt } from "./art.ts";
 import { Effects } from "./effects.ts";
-import { Hud } from "./hud.ts";
+import { DEFAULT_HUD_TEXT, Hud } from "./hud.ts";
 import { FrameBudget, Projection } from "./layout.ts";
 import { Lightning } from "./lightning.ts";
 import { Notes } from "./notes.ts";
@@ -15,6 +15,7 @@ export const createHighway = async ({
   backdrop,
   maxDpr = 2,
   hitShake = () => 1,
+  text = () => DEFAULT_HUD_TEXT,
 }: HighwayOptions): Promise<Highway & { canvas: HTMLCanvasElement }> => {
   const budget = new FrameBudget();
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -124,6 +125,7 @@ export const createHighway = async ({
       neck.pivot.set(g.cx, g.strikeY);
       neck.position.set(g.cx, g.strikeY);
       neck.scale.set(effects.punch(f.nowMs, idle, hitShake()));
+      if (!idle) hud.setText(text());
       if (!idle)
         hud.draw(
           f,
@@ -162,6 +164,7 @@ function lastChord(
   return lanes;
 }
 
+export { DEFAULT_HUD_TEXT } from "./hud.ts";
 export { HighwayUnsupportedError } from "./renderer.ts";
 export type {
   CreateHighway,
@@ -169,5 +172,6 @@ export type {
   HighwayFrame,
   HighwayOptions,
   HighwayPhase,
+  HudText,
   ScoreboardEntry,
 } from "./types.ts";

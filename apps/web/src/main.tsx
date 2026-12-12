@@ -5,7 +5,7 @@ import { App } from "./ui/app.tsx";
 
 const root = document.getElementById("root");
 const gpu = detectGpu();
-if (!gpu.accelerated) console.warn("[gpu] Sem aceleração de hardware:", gpu);
+if (!gpu.accelerated) console.warn("[gpu] No hardware acceleration:", gpu);
 if (root)
   createRoot(root).render(
     <StrictMode>

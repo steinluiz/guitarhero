@@ -1,6 +1,12 @@
 import { normalizeChart, normalizeLegacyNotes } from "@gh/charts";
 import type { Chart, Difficulty, ReplayOffsets } from "@gh/engine";
 import { SONGS } from "../../../song-catalog.ts";
+import { DEFAULT_LOCALE, type Locale } from "../i18n/index.ts";
+import {
+  DEFAULT_BINDINGS,
+  type KeyBindings,
+  normalizeBindings,
+} from "../input/bindings.ts";
 
 export type StoragePort = Pick<Storage, "getItem" | "setItem">;
 
@@ -19,6 +25,10 @@ export interface Settings {
   calibrated: boolean;
   /** How hard the neck punches on a hit. */
   hitShake: HitShake;
+  /** Interface language. */
+  language: Locale;
+  /** Rebindable keys (KeyboardEvent.code per action). */
+  keys: KeyBindings;
 }
 
 export const HIT_SHAKES = ["off", "weak", "medium", "strong"] as const;
@@ -45,6 +55,8 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   visualOffsetMs: 0,
   calibrated: false,
   hitShake: "medium",
+  language: DEFAULT_LOCALE,
+  keys: DEFAULT_BINDINGS,
 };
 
 export function browserStorage(
@@ -100,6 +112,7 @@ export class GameStorage {
       offsets: {},
       ...(isRecord(data) ? data : {}),
     };
+    settings.keys = normalizeBindings(settings.keys);
     if (current === undefined && isRecord(legacy)) this.saveSettings(settings);
     return settings;
   }

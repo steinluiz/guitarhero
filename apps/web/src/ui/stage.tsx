@@ -7,7 +7,8 @@ import {
 } from "../audio/index.ts";
 import { GameplayProbe } from "../dev/performance.ts";
 import { GameSession } from "../game/index.ts";
-import { ui } from "../i18n/pt-BR.ts";
+import { hud, messages, ui } from "../i18n/index.ts";
+import { keyLabel } from "../input/bindings.ts";
 import { HIT_SHAKE_SCALE } from "../storage/index.ts";
 import { getSettings } from "./library.ts";
 import { Controls } from "./sidebar.tsx";
@@ -15,6 +16,20 @@ import { Controls } from "./sidebar.tsx";
 export interface Runtime {
   game: GameSession;
   audio: AudioSource<string>;
+}
+
+// The highway re-lays its text only when the object changes, so keep one
+// object per (language, power key) pair.
+let hudCache: { base: typeof hud; key: string; text: typeof hud } | null = null;
+function hudWithKeys(base: typeof hud, powerKey: string): typeof hud {
+  if (hudCache?.base === base && hudCache.key === powerKey)
+    return hudCache.text;
+  const text =
+    powerKey === "Space"
+      ? base
+      : { ...base, powerReady: keyLabel(powerKey).toUpperCase() };
+  hudCache = { base, key: powerKey, text };
+  return text;
 }
 
 // Only one stage is active. A replacement waits for any pending init to
@@ -64,9 +79,10 @@ export function Stage({
         backdrop,
         // Read every frame, so a settings change applies mid-song.
         hitShake: () => HIT_SHAKE_SCALE[getSettings().hitShake] ?? 1,
+        text: () => hudWithKeys(hud, getSettings().keys.power),
       }).catch((error: unknown) => {
         if (error instanceof HighwayUnsupportedError) {
-          if (!disposed) onError(error.message);
+          if (!disposed) onError(messages.highwayUnsupported);
           return null;
         }
         throw error;
@@ -115,6 +131,7 @@ export function Stage({
             audio,
             highway,
             canvas,
+            bindings: () => getSettings().keys,
             onOverstrum: () => sounds.play(),
             onPhraseComplete: () => clap.play(),
           }),

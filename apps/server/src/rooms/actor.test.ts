@@ -7,6 +7,7 @@ import {
   MAX_RESUME_CHUNK_EVENTS,
   PROTOCOL_VERSION,
 } from "@gh/protocol";
+import { matchAlreadyStarted, roomFull } from "../../../server-messages.ts";
 import { MatchScoring } from "../scoring/match.ts";
 import {
   INPUT_BURST,
@@ -95,7 +96,7 @@ describe("RoomActor", () => {
     ).toContainEqual({
       type: "send",
       id: host,
-      message: { ...version, type: "error", message: "Esperando: Rui." },
+      message: { ...version, type: "error", message: "Waiting for: Rui." },
     });
     const ready = command(lobby, guest, {
       ...version,
@@ -112,9 +113,7 @@ describe("RoomActor", () => {
       delay: LOAD_TIMEOUT_MS,
       action: { type: "loadTimeout" },
     });
-    expect(RoomActor.joinError(loading.room, "3")).toBe(
-      "A partida já começou nessa sala. Espere acabar.",
-    );
+    expect(RoomActor.joinError(loading.room, "3")).toBe(matchAlreadyStarted);
     const oneLoaded = command(loading.room, host, {
       ...version,
       type: "loaded",
@@ -166,7 +165,7 @@ describe("RoomActor", () => {
         id: String(id),
         name: "Jogador",
       }).room;
-    expect(RoomActor.joinError(lobby, "9")).toBe("A sala está cheia (máx. 8).");
+    expect(RoomActor.joinError(lobby, "9")).toBe(roomFull);
     lobby = createLobby();
     lobby = command(lobby, guest, {
       ...version,

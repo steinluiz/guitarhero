@@ -9,7 +9,7 @@ import type { Chart, Difficulty } from "@gh/engine";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { type CatalogSong, SONGS } from "../../../song-catalog.ts";
 import { parseVideoId } from "../audio/index.ts";
-import { errorText, ui } from "../i18n/pt-BR.ts";
+import { errorText, setLocale, ui } from "../i18n/index.ts";
 import { GameStorage, type Settings } from "../storage/index.ts";
 
 const storage = new GameStorage();
@@ -23,12 +23,14 @@ let settings = storage.loadSettings();
   settings.songId =
     choices[Math.floor(Math.random() * choices.length)]?.id ?? "";
   storage.saveSettings(settings);
+  setLocale(settings.language);
 }
 const listeners = new Set<() => void>();
 export const getSettings = () => settings;
 export function updateSettings(patch: Partial<Settings>) {
   settings = { ...settings, ...patch };
   storage.saveSettings(settings);
+  if (patch.language) setLocale(settings.language);
   for (const listener of listeners) listener();
 }
 const subscribe = (listener: () => void) => {
@@ -40,8 +42,7 @@ const subscribe = (listener: () => void) => {
 export const useSettings = () => useSyncExternalStore(subscribe, getSettings);
 export const changeOffset = (id: string, value: number) =>
   updateSettings({ offsets: { ...settings.offsets, [id]: value } });
-export const diffLabel = (id: Difficulty) =>
-  DIFFICULTIES.find((d) => d.id === id)?.label ?? id;
+export const diffLabel = (id: Difficulty) => ui.difficulties[id] ?? id;
 
 export interface MenuSong extends Omit<Partial<CatalogSong>, "videoId"> {
   id: string;

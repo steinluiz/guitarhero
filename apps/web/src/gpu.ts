@@ -21,7 +21,7 @@ export function detectGpu() {
     const debug = gl.getExtension("WEBGL_debug_renderer_info");
     renderer = gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
   } catch {
-    // O navegador pode restringir a identificação da GPU.
+    // The browser may restrict identifying the GPU.
   } finally {
     gl.getExtension("WEBGL_lose_context")?.loseContext();
   }

@@ -49,7 +49,7 @@ async function uploadedFiles(form: FormData): Promise<ChartFiles> {
   const uploads = form
     .getAll("files")
     .filter((f): f is File => typeof f !== "string");
-  if (!uploads.length) throw new SyncError("Envie o .zip ou os arquivos.");
+  if (!uploads.length) throw new SyncError("Send the .zip or the files.");
   const zip = uploads.find((f) => /\.zip$/i.test(f.name));
   if (zip) return readZip(new Uint8Array(await zip.arrayBuffer()));
   const files = new Map<string, Uint8Array>();
@@ -66,14 +66,13 @@ export function createAdmin(options: AdminOptions) {
 
   async function sync(request: Request): Promise<Response> {
     if (Number(request.headers.get("content-length") ?? 0) > MAX_UPLOAD_BYTES)
-      return json({ error: "O envio passa de 200 MB." }, 413);
-    if (busy)
-      return json({ error: "Já tem uma sincronização em andamento." }, 429);
+      return json({ error: "The upload is over 200 MB." }, 413);
+    if (busy) return json({ error: "A sync is already in progress." }, 429);
     let form: FormData;
     try {
       form = await request.formData();
     } catch {
-      return json({ error: "Envio inválido." }, 400);
+      return json({ error: "Invalid upload." }, 400);
     }
     const videoId = parseVideoId(String(form.get("url") ?? ""));
     const save = form.get("save") === "1";
@@ -86,12 +85,13 @@ export function createAdmin(options: AdminOptions) {
         const emit = (event: AdminEvent) =>
           controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
         try {
-          if (!videoId) throw new SyncError("Não reconheci o link do YouTube.");
+          if (!videoId)
+            throw new SyncError("Didn't recognize the YouTube link.");
           const files = await uploadedFiles(form);
           const folder = inspectFolder(files);
           emit({
             type: "progress",
-            message: `Referência: ${folder.stems.join(", ")}`,
+            message: `Reference: ${folder.stems.join(", ")}`,
           });
           const { result } = await measure(files, videoId, (message) =>
             emit({ type: "progress", message }),
@@ -101,9 +101,9 @@ export function createAdmin(options: AdminOptions) {
           if (save) {
             if (!result.confident || !result.embeddable)
               throw new SyncError(
-                "A medição não ficou confiável o bastante para salvar. Tente outro vídeo.",
+                "The measurement isn't reliable enough to save. Try another video.",
               );
-            emit({ type: "progress", message: "Salvando no catálogo…" });
+            emit({ type: "progress", message: "Saving to the catalog…" });
             saved = await saveToCatalog(
               options.paths,
               id,
@@ -127,7 +127,7 @@ export function createAdmin(options: AdminOptions) {
             message:
               error instanceof SyncError
                 ? error.message
-                : `Falhou: ${(error as Error).message}`,
+                : `Failed: ${(error as Error).message}`,
           });
         } finally {
           busy = false;
@@ -148,16 +148,16 @@ export function createAdmin(options: AdminOptions) {
       return json(
         {
           error:
-            "Indisponível neste servidor. Rode o jogo a partir do código (bun run dev).",
+            "Unavailable on this server. Run the game from source (bun run dev).",
         },
         404,
       );
     if (!authorized(request, options.token))
-      return json({ error: "Token inválido." }, 401);
+      return json({ error: "Invalid token." }, 401);
     if (pathname === "/api/admin/status" && request.method === "GET")
       return json({ missingTools: missingTools() });
     if (pathname === "/api/admin/sync" && request.method === "POST")
       return sync(request);
-    return json({ error: "Não encontrado." }, 404);
+    return json({ error: "Not found." }, 404);
   };
 }

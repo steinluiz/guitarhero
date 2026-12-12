@@ -23,11 +23,13 @@ import {
 } from "@gh/protocol";
 import { selectDifficulty } from "../../../chart-selection.ts";
 import {
+  inputsRejected,
+  inputsRetry,
   matchAlreadyStarted,
   missingChart,
   roomFull,
   waitingForPlayers,
-} from "../../../pt-BR.ts";
+} from "../../../server-messages.ts";
 import type { RoomSong } from "./catalog.ts";
 
 export const LOAD_TIMEOUT_MS = 25_000;
@@ -316,9 +318,6 @@ function finalizeSeat(
   };
 }
 
-const INPUT_REJECTED = "Entradas da partida recusadas.";
-const INPUT_RETRY = "Aguarde para reenviar as entradas da partida.";
-
 function rejectInputs(
   room: Room,
   player: Seat,
@@ -332,7 +331,7 @@ function rejectInputs(
       seq,
       expectedSeq: (player.batch?.seq ?? -1) + 1,
       retryAfterMs,
-      message: retryAfterMs === null ? INPUT_REJECTED : INPUT_RETRY,
+      message: retryAfterMs === null ? inputsRejected : inputsRetry,
     }),
     ...(retryAfterMs === null && reason ? { reason } : {}),
   };

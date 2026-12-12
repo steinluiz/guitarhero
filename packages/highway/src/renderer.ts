@@ -9,7 +9,7 @@ export class HighwayUnsupportedError extends Error {
   override readonly name = "HighwayUnsupportedError";
 
   constructor(cause?: unknown) {
-    super("Seu navegador não conseguiu iniciar a pista de guitarra.", {
+    super("Your browser couldn't start the guitar highway.", {
       cause,
     });
   }
