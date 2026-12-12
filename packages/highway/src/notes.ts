@@ -274,12 +274,16 @@ export class Notes {
         view.alpha =
           z < 0 ? Math.max(0, 1 + z * 44) : Math.min(1, (1 - z) * 12);
         view.position.set(g.x(s, laneX(n.lane)), g.y(s));
-        view.head.texture = star
-          ? itemAt(this.art.stars, n.lane)
-          : itemAt(this.art.gems, n.status === "missed" ? 5 : n.lane);
+        // While power is active every note turns the same bright blue.
+        const power = f.stats.powerActive && n.status !== "missed";
+        view.head.texture = power
+          ? this.art.powerGem
+          : star
+            ? itemAt(this.art.stars, n.lane)
+            : itemAt(this.art.gems, n.status === "missed" ? 5 : n.lane);
         view.head.scale.set(r / 48);
-        view.halo.visible = star;
-        if (star) {
+        view.halo.visible = star || power;
+        if (star || power) {
           view.halo.setSize(r * (3.4 + pulse), r * (2.5 + pulse));
           view.halo.alpha = 0.5 + 0.3 * pulse;
         }

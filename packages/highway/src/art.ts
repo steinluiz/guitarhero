@@ -142,6 +142,8 @@ export function makeArt() {
   const dot = paint(() => ellipse(0, 77, 77, "#fff"));
   const gems = [...COLORS, 0x4b5563].map((color) => gem(color, false));
   const stars = COLORS.map((color) => gem(color, true));
+  // While power is active every note is this one: power blue, lit center.
+  const powerGem = gem(POWER, true);
   const buttons = COLORS.map((color) =>
     Array.from({ length: 4 }, (_, state) =>
       paint(() => {
@@ -434,6 +436,7 @@ export function makeArt() {
   );
   return {
     gems,
+    powerGem,
     keys,
     trails,
     stars,
