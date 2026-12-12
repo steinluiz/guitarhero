@@ -93,7 +93,7 @@ button.active {
   border: none;
 }
 .wordmark {
-  width: clamp(123px, 12vw, 170px);
+  width: clamp(160px, 16vw, 230px);
   filter: drop-shadow(0 3px #000);
 }
 .brand .tabs {
@@ -429,7 +429,7 @@ dialog .settings h3 {
 }
 .video[data-cover="false"] div#yt {
   background:
-    url("./print/palco.svg") center / 58% auto no-repeat,
+    url("./print/rock-hero.svg") center / 58% auto no-repeat,
     linear-gradient(#0b0a0cc9, #080709ca),
     var(--show);
 }
@@ -845,7 +845,7 @@ dialog .close {
     flex-wrap: nowrap;
   }
   .wordmark {
-    width: 105px;
+    width: 140px;
   }
   .utilities {
     gap: 12px;
@@ -906,7 +906,7 @@ dialog .close {
     margin-bottom: 8px;
   }
   .wordmark {
-    width: 94px;
+    width: 124px;
   }
   .brand .tabs {
     gap: 12px;

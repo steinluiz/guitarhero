@@ -24,7 +24,7 @@ import { Sidebar } from "./sidebar.tsx";
 import { type Runtime, SessionOverlay, Stage } from "./stage.tsx";
 import "./style.css";
 import "./tour.css";
-import logo from "./print/palco.svg";
+import logo from "./print/rock-hero.svg";
 
 function videoError(error: unknown, video: string): string | null {
   const reported = (error as { videoId?: unknown } | null)?.videoId;
@@ -195,7 +195,7 @@ export function App({ accelerated }: { accelerated: boolean }) {
           <div className="overlay" id={screen}>
             <div className="panel menu">
               <header className="brand">
-                <img className="wordmark" src={logo} alt="Palco" />
+                <img className="wordmark" src={logo} alt="Rock Hero" />
                 <nav className="tabs" aria-label={ui.mode}>
                   <button
                     type="button"
