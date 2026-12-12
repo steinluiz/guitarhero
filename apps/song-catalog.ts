@@ -26,8 +26,12 @@ export const SONGS = [
     album: "Californication",
     year: 1999,
     videoId: "mzJj5-lubeM",
-    // Calibrado no ?dev pela primeira nota (chart: 5,421 s → vídeo: ~1,5 s).
-    offsetMs: -3921,
+    // Calibrado à mão pela primeira nota, o fim atrasava ~450 ms: o vídeo
+    // roda 0,2% mais rápido que o áudio do chart. Medido com
+    // scripts/sync-song.ts contra as faixas da Harmonix (38 de 41 janelas,
+    // resíduo 3,9 ms); videoRate corrige a deriva.
+    offsetMs: -3904,
+    videoRate: 1.002042,
     chart: "/songs/scar-tissue/notes.mid",
     cover: "/songs/scar-tissue/album.jpg",
     charter: "Harmonix",
